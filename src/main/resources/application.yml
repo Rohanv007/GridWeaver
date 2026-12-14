@@ -13,6 +13,6 @@ gridweaver:
     max-line-length: 65536
   simulation:
     enabled: true
-    node-count: 100
+    node-count: 10000
     telemetry-interval: 1s
     default-zone-id: zone-1

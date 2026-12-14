@@ -3,6 +3,7 @@ package com.gridweaver.ingestion;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gridweaver.model.GridNodeTelemetry;
+import com.gridweaver.store.GridNodeRegistry;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -22,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.concurrent.atomic.AtomicLong;
 
 @Component
@@ -30,10 +32,12 @@ public class VirtualThreadTelemetryServer {
     private static final Logger log = LoggerFactory.getLogger(VirtualThreadTelemetryServer.class);
 
     private final ObjectMapper objectMapper;
+    private final GridNodeRegistry nodeRegistry;
     private final String host;
     private final int port;
     private final int maxLineLength;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+    private final LongAdder totalIngestedMessages = new LongAdder();
     private final AtomicLong activeConnections = new AtomicLong();
     private final Set<Socket> clientSockets = ConcurrentHashMap.newKeySet();
     private final Object lifecycleLock = new Object();
@@ -42,10 +46,12 @@ public class VirtualThreadTelemetryServer {
 
     public VirtualThreadTelemetryServer(
             ObjectMapper objectMapper,
+            GridNodeRegistry nodeRegistry,
             @Value("${gridweaver.ingestion.host:0.0.0.0}") String host,
             @Value("${gridweaver.ingestion.port:9091}") int port,
             @Value("${gridweaver.ingestion.max-line-length:65536}") int maxLineLength) {
         this.objectMapper = objectMapper;
+        this.nodeRegistry = nodeRegistry;
         this.host = host;
         this.port = port;
         if (maxLineLength < 1) {
@@ -65,6 +71,10 @@ public class VirtualThreadTelemetryServer {
 
     public long getActiveConnections() {
         return activeConnections.get();
+    }
+
+    public long getTotalIngestedMessages() {
+        return totalIngestedMessages.sum();
     }
 
     @PreDestroy
@@ -125,10 +135,15 @@ public class VirtualThreadTelemetryServer {
                         log.warn("Rejected empty telemetry object from {}", socket.getRemoteSocketAddress());
                         continue;
                     }
+                    nodeRegistry.record(telemetry);
+                    totalIngestedMessages.increment();
                     log.debug("Received telemetry for node {}", telemetry.nodeId());
                 } catch (JsonProcessingException exception) {
                     log.warn("Rejected malformed telemetry from {}: {}",
                             socket.getRemoteSocketAddress(), exception.getOriginalMessage());
+                } catch (IllegalArgumentException exception) {
+                    log.warn("Rejected invalid telemetry from {}: {}",
+                            socket.getRemoteSocketAddress(), exception.getMessage());
                 }
             }
         } catch (IOException exception) {

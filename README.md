@@ -12,6 +12,14 @@ GridWeaver (Virtual Thread IoT Microgrid State Engine) is a Java 21 backend foun
 
 The TCP listener accepts connections concurrently, tracks active connections, and rejects malformed or oversized telemetry lines without terminating other connections.
 
+The in-memory node registry retains each node's latest telemetry and provides average grid load and JVM heap/thread metrics. The built-in simulator can generate up to 10,000 persistent virtual-thread clients; a storm event reduces solar output and raises reported grid load.
+
+### Simulation and metrics API
+
+- `POST /api/simulator/start?nodes=10000` starts the simulator (the node count must be between 1 and 10,000; an omitted count defaults to 10,000).
+- `POST /api/simulator/storm` triggers the simulated storm.
+- `GET /api/metrics` reports active TCP connections, the observed ingested-ping rate, average latest grid load, heap usage in MB, JVM active threads, and simulator client/registry counts.
+
 ## Local setup
 
 ### Requirements
