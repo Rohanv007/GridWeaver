@@ -1,0 +1,18 @@
+server:
+  port: 8080
+
+spring:
+  threads:
+    virtual:
+      enabled: true
+
+gridweaver:
+  ingestion:
+    host: 0.0.0.0
+    port: 9091
+    max-line-length: 65536
+  simulation:
+    enabled: true
+    node-count: 100
+    telemetry-interval: 1s
+    default-zone-id: zone-1
