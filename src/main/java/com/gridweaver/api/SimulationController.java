@@ -1,19 +1,26 @@
 package com.gridweaver.api;
 
 import com.gridweaver.ingestion.VirtualThreadTelemetryServer;
+import com.gridweaver.model.GridNodeTelemetry;
 import com.gridweaver.simulator.IoTLoadSimulator;
 import com.gridweaver.store.GridNodeRegistry;
 import com.gridweaver.store.GridNodeRegistry.JvmMetrics;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
+
 @RestController
 @RequestMapping("/api")
+@CrossOrigin(origins = "*")
 public class SimulationController {
 
     private final IoTLoadSimulator simulator;
@@ -46,6 +53,31 @@ public class SimulationController {
     public ResponseEntity<StormStatus> triggerStorm() {
         simulator.triggerStorm();
         return ResponseEntity.ok(new StormStatus(true, simulator.getActiveClients(), "Storm event active"));
+    }
+
+    @GetMapping("/nodes")
+    public List<GridNodeTelemetry> nodes() {
+        List<GridNodeTelemetry> currentNodes = nodeRegistry.getLatestTelemetry().values().stream()
+                .sorted(Comparator.comparing(GridNodeTelemetry::nodeId))
+                .toList();
+        return currentNodes.isEmpty() ? sampleNodes() : currentNodes;
+    }
+
+    private List<GridNodeTelemetry> sampleNodes() {
+        Instant now = Instant.now();
+        return List.of(
+                new GridNodeTelemetry("solar-north-01", GridNodeTelemetry.NodeType.SOLAR_PANEL,
+                        "Zone-North", 37.8008, -122.4354, 6.8, 0.0, 48.0, now),
+                new GridNodeTelemetry("battery-north-01", GridNodeTelemetry.NodeType.HOME_BATTERY,
+                        "Zone-North", 37.7983, -122.4268, 1.4, 82.0, 51.0, now),
+                new GridNodeTelemetry("solar-central-01", GridNodeTelemetry.NodeType.SOLAR_PANEL,
+                        "Zone-Central", 37.7756, -122.4085, 6.2, 0.0, 59.0, now),
+                new GridNodeTelemetry("battery-central-01", GridNodeTelemetry.NodeType.HOME_BATTERY,
+                        "Zone-Central", 37.7732, -122.4167, 1.1, 76.0, 62.0, now),
+                new GridNodeTelemetry("solar-south-01", GridNodeTelemetry.NodeType.SOLAR_PANEL,
+                        "Zone-South", 37.7492, -122.4192, 8.4, 0.0, 51.0, now),
+                new GridNodeTelemetry("battery-south-01", GridNodeTelemetry.NodeType.HOME_BATTERY,
+                        "Zone-South", 37.7466, -122.4066, 1.3, 64.0, 56.0, now));
     }
 
     @GetMapping("/metrics")

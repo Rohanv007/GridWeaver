@@ -18,6 +18,7 @@ The in-memory node registry retains each node's latest telemetry and provides av
 
 - `POST /api/simulator/start?nodes=10000` starts the simulator (the node count must be between 1 and 10,000; an omitted count defaults to 10,000).
 - `POST /api/simulator/storm` triggers the simulated storm.
+- `GET /api/nodes` returns registered node telemetry, or sample city nodes when the registry is empty.
 - `GET /api/metrics` reports active TCP connections, the observed ingested-ping rate, average latest grid load, heap usage in MB, JVM active threads, and simulator client/registry counts.
 
 ## Local setup
@@ -34,6 +35,16 @@ mvn spring-boot:run
 ```
 
 The HTTP application listens on `http://localhost:8080`; the telemetry TCP listener listens on port `9091`. Override the listener address, port, or maximum line length with the corresponding `gridweaver.ingestion.*` properties in `application.yml` or Spring Boot command-line arguments.
+
+### Run the frontend
+
+```shell
+cd frontend
+npm install
+npm run dev
+```
+
+The Vite development server proxies `/api` requests to the backend on port `8080`. The dashboard displays the bundled San Francisco demo grid when the backend is unavailable; `GET /api/nodes` returns registered telemetry or sample nodes when the registry is empty.
 
 Example telemetry line:
 
