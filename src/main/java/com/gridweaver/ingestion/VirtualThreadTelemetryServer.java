@@ -3,6 +3,7 @@ package com.gridweaver.ingestion;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gridweaver.model.GridNodeTelemetry;
+import com.gridweaver.statemachine.MicrogridOrchestratorService;
 import com.gridweaver.store.GridNodeRegistry;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -33,6 +34,7 @@ public class VirtualThreadTelemetryServer {
 
     private final ObjectMapper objectMapper;
     private final GridNodeRegistry nodeRegistry;
+    private final MicrogridOrchestratorService orchestrator;
     private final String host;
     private final int port;
     private final int maxLineLength;
@@ -47,11 +49,13 @@ public class VirtualThreadTelemetryServer {
     public VirtualThreadTelemetryServer(
             ObjectMapper objectMapper,
             GridNodeRegistry nodeRegistry,
+            MicrogridOrchestratorService orchestrator,
             @Value("${gridweaver.ingestion.host:0.0.0.0}") String host,
             @Value("${gridweaver.ingestion.port:9091}") int port,
             @Value("${gridweaver.ingestion.max-line-length:65536}") int maxLineLength) {
         this.objectMapper = objectMapper;
         this.nodeRegistry = nodeRegistry;
+        this.orchestrator = orchestrator;
         this.host = host;
         this.port = port;
         if (maxLineLength < 1) {
@@ -136,6 +140,7 @@ public class VirtualThreadTelemetryServer {
                         continue;
                     }
                     nodeRegistry.record(telemetry);
+                    orchestrator.processTelemetry(telemetry);
                     totalIngestedMessages.increment();
                     log.debug("Received telemetry for node {}", telemetry.nodeId());
                 } catch (JsonProcessingException exception) {

@@ -3,6 +3,9 @@ package com.gridweaver.api;
 import com.gridweaver.ingestion.VirtualThreadTelemetryServer;
 import com.gridweaver.model.GridNodeTelemetry;
 import com.gridweaver.simulator.IoTLoadSimulator;
+import com.gridweaver.statemachine.BatteryState;
+import com.gridweaver.statemachine.MicrogridOrchestratorService;
+import com.gridweaver.statemachine.StateTransitionEvent;
 import com.gridweaver.store.GridNodeRegistry;
 import com.gridweaver.store.GridNodeRegistry.JvmMetrics;
 import org.springframework.http.HttpStatus;
@@ -17,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api")
@@ -26,16 +30,19 @@ public class SimulationController {
     private final IoTLoadSimulator simulator;
     private final VirtualThreadTelemetryServer telemetryServer;
     private final GridNodeRegistry nodeRegistry;
+    private final MicrogridOrchestratorService orchestrator;
     private long previousMessageCount;
     private long previousSampleNanos = System.nanoTime();
 
     public SimulationController(
             IoTLoadSimulator simulator,
             VirtualThreadTelemetryServer telemetryServer,
-            GridNodeRegistry nodeRegistry) {
+            GridNodeRegistry nodeRegistry,
+            MicrogridOrchestratorService orchestrator) {
         this.simulator = simulator;
         this.telemetryServer = telemetryServer;
         this.nodeRegistry = nodeRegistry;
+        this.orchestrator = orchestrator;
     }
 
     @PostMapping("/simulator/start")
@@ -61,6 +68,12 @@ public class SimulationController {
                 .sorted(Comparator.comparing(GridNodeTelemetry::nodeId))
                 .toList();
         return currentNodes.isEmpty() ? sampleNodes() : currentNodes;
+    }
+
+    @GetMapping("/transitions")
+    public List<StateTransitionEvent> transitions(
+            @RequestParam(defaultValue = "100") int limit) {
+        return orchestrator.getRecentTransitions(limit);
     }
 
     private List<GridNodeTelemetry> sampleNodes() {
@@ -100,7 +113,8 @@ public class SimulationController {
                 jvmMetrics.usedHeapBytes() / (1024.0 * 1024.0),
                 jvmMetrics.activeThreadCount(),
                 simulator.getActiveClients(),
-                nodeRegistry.getRegisteredNodeCount());
+                nodeRegistry.getRegisteredNodeCount(),
+                orchestrator.getBatteryStateCounts());
     }
 
     public record SimulationStatus(boolean started, int nodes, String message) {
@@ -116,6 +130,7 @@ public class SimulationController {
             double heapMemoryUsageMb,
             int activeJvmThreads,
             int activeSimulatorClients,
-            int registeredNodes) {
+            int registeredNodes,
+            Map<BatteryState, Long> batteryStateCounts) {
     }
 }

@@ -5,18 +5,24 @@ import org.springframework.stereotype.Component;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.DoubleAdder;
 
 @Component
 public class GridNodeRegistry {
 
     private final ConcurrentHashMap<String, GridNodeTelemetry> nodes = new ConcurrentHashMap<>();
+    private final DoubleAdder gridLoadPercentTotal = new DoubleAdder();
 
     public void record(GridNodeTelemetry telemetry) {
         if (telemetry == null || telemetry.nodeId() == null || telemetry.nodeId().isBlank()
                 || telemetry.nodeType() == null) {
             throw new IllegalArgumentException("Telemetry must include a node ID and node type");
         }
-        nodes.put(telemetry.nodeId(), telemetry);
+        nodes.compute(telemetry.nodeId(), (nodeId, previous) -> {
+            double previousLoad = previous == null ? 0.0 : previous.gridLoadPercent();
+            gridLoadPercentTotal.add(telemetry.gridLoadPercent() - previousLoad);
+            return telemetry;
+        });
     }
 
     public int getRegisteredNodeCount() {
@@ -28,10 +34,8 @@ public class GridNodeRegistry {
     }
 
     public double getAverageGridLoadPercent() {
-        return nodes.values().stream()
-                .mapToDouble(GridNodeTelemetry::gridLoadPercent)
-                .average()
-                .orElse(0.0);
+        int nodeCount = nodes.size();
+        return nodeCount == 0 ? 0.0 : gridLoadPercentTotal.sum() / nodeCount;
     }
 
     public JvmMetrics getJvmMetrics() {
