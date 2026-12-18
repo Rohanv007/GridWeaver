@@ -77,7 +77,8 @@ button { font: inherit; }
 .topbar__right { gap: 25px; }
 .live-indicator { gap: 8px; color: #b6c7d4; font-size: 9px; }
 .live-indicator__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 10px #f5ad4e88; }
-.live-indicator__dot--live { background: var(--green); box-shadow: 0 0 10px #59d9a188; }
+.live-indicator__dot--connected { background: var(--green); box-shadow: 0 0 10px #59d9a188; }
+.live-indicator__dot--offline { background: #8795a1; box-shadow: none; }
 .clock { color: #8295a5; font-size: 10px; }
 
 .dashboard-bar {
@@ -122,8 +123,10 @@ button { font: inherit; }
 .map-legend { gap: 20px; color: #a7b6c3; font-size: 10px; }
 .map-legend span { display: inline-flex; align-items: center; gap: 7px; }
 .legend-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
-.legend-dot--solar { background: var(--cyan); box-shadow: 0 0 8px #4cc9f077; }
-.legend-dot--battery { background: var(--amber); box-shadow: 0 0 8px #f5ad4e77; }
+.legend-dot--idle { background: #8795a1; }
+.legend-dot--charging { background: var(--green); box-shadow: 0 0 8px #59d9a177; }
+.legend-dot--discharging { background: var(--amber); box-shadow: 0 0 8px #f5ad4e77; }
+.legend-dot--fault { background: #f45b69; box-shadow: 0 0 8px #f45b6977; }
 .map-frame { position: relative; min-height: 350px; flex: 1; overflow: hidden; border: 1px solid #1d3040; border-radius: 8px; background: #0a1620; }
 .grid-map { width: 100%; height: 100%; min-height: 350px; background: #0a1620; }
 .leaflet-container { font-family: 'Manrope', sans-serif; }
@@ -143,8 +146,13 @@ button { font: inherit; }
   font-weight: 500;
   box-shadow: 0 0 12px #4cc9f088, 0 2px 6px #0009;
 }
-.grid-marker--solar { background: var(--cyan); }
-.grid-marker--battery { border-color: #ffe1b2; background: var(--amber); box-shadow: 0 0 12px #f5ad4e88, 0 2px 6px #0009; }
+.grid-marker--idle { border-color: #d3dae0; background: #8795a1; box-shadow: 0 0 10px #8795a177, 0 2px 6px #0009; }
+.grid-marker--charging { border-color: #c4f6df; background: var(--green); box-shadow: 0 0 10px #59d9a188, 0 2px 6px #0009; }
+.grid-marker--discharging { border-color: #ffe1b2; background: var(--amber); box-shadow: 0 0 12px #f5ad4e88, 0 2px 6px #0009; animation: discharge-pulse 1.4s ease-in-out infinite; }
+.grid-marker--fault { border-color: #ffd1d5; background: #f45b69; box-shadow: 0 0 12px #f45b6988, 0 2px 6px #0009; }
+@keyframes discharge-pulse {
+  50% { box-shadow: 0 0 19px #f5ad4ecc, 0 2px 6px #0009; }
+}
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { color: #dce8f0; background: #0c1a26; }
 .leaflet-popup-content-wrapper { border: 1px solid #294052; border-radius: 7px; box-shadow: 0 8px 30px #0008; }
 .leaflet-popup-content { min-width: 190px; margin: 13px 15px; }

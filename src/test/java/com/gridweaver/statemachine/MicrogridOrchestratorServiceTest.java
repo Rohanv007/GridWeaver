@@ -2,6 +2,7 @@ package com.gridweaver.statemachine;
 
 import com.gridweaver.model.GridNodeTelemetry;
 import com.gridweaver.store.GridNodeRegistry;
+import com.gridweaver.websocket.GridTelemetryWebSocketHandler;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.statemachine.StateMachine;
@@ -10,6 +11,8 @@ import org.springframework.statemachine.config.StateMachineFactory;
 import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 class MicrogridOrchestratorServiceTest {
 
@@ -65,6 +68,24 @@ class MicrogridOrchestratorServiceTest {
             machine.sendEvent(GridEvent.FAULT_RECOVERED);
 
             assertEquals(BatteryState.IDLE, machine.getState().getId());
+        }
+    }
+
+    @Test
+    void broadcastsImmediatelyWhenGridOverloadChangesBatteryState() {
+        try (AnnotationConfigApplicationContext context =
+                     new AnnotationConfigApplicationContext(BatteryStateMachineConfig.class)) {
+            GridNodeRegistry registry = new GridNodeRegistry();
+            GridTelemetryWebSocketHandler webSocketHandler = mock(GridTelemetryWebSocketHandler.class);
+            MicrogridOrchestratorService orchestrator = new MicrogridOrchestratorService(
+                    registry, context.getBean(StateMachineFactory.class), webSocketHandler);
+            GridNodeTelemetry battery = telemetry("battery-overload", 80.0, 80.1);
+            registry.record(battery);
+
+            orchestrator.processTelemetry(battery);
+
+            assertEquals(BatteryState.DISCHARGING, orchestrator.getBatteryState(battery.nodeId()));
+            verify(webSocketHandler).broadcastSnapshot();
         }
     }
 

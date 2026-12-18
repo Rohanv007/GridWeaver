@@ -7,11 +7,19 @@ const zoneStyles = {
   'Zone-South': { color: '#f59e0b', center: [37.749, -122.419], radius: 1600 },
 };
 
+const markerStatusClasses = {
+  IDLE: 'grid-marker--idle',
+  CHARGING: 'grid-marker--charging',
+  DISCHARGING: 'grid-marker--discharging',
+  FAULT: 'grid-marker--fault',
+};
+
 function nodeIcon(node) {
   const isSolar = node.nodeType === 'SOLAR_PANEL';
+  const statusClass = markerStatusClasses[node.status] ?? markerStatusClasses.IDLE;
   return L.divIcon({
     className: 'grid-marker-shell',
-    html: `<span class="grid-marker ${isSolar ? 'grid-marker--solar' : 'grid-marker--battery'}">${isSolar ? 'S' : 'B'}</span>`,
+    html: `<span class="grid-marker ${statusClass}">${isSolar ? 'S' : 'B'}</span>`,
     iconSize: [30, 30],
     iconAnchor: [15, 15],
     popupAnchor: [0, -14],

@@ -7,7 +7,7 @@ GridWeaver (Virtual Thread IoT Microgrid State Engine) is a Java 21 backend foun
 - **Java 21 Virtual Threads**: Spring Boot uses virtual threads for web request handling. The TCP ingestion service schedules each connected IoT node on a virtual thread.
 - **Spring State Machine**: Provides the foundation for modeling node and microgrid state transitions.
 - **Apache Kafka**: Provides an event-streaming path for telemetry and grid events.
-- **React and Leaflet GIS**: Planned visualization client for mapping nodes and grid activity.
+- **React and Leaflet GIS**: Live dashboard for mapping grid nodes and their state transitions over WebSocket.
 - **Telemetry ingestion**: Devices connect to the TCP listener on port `9091` and send one JSON telemetry record per line (UTF-8, newline-delimited JSON). A connection can send multiple records.
 
 The TCP listener accepts connections concurrently, tracks active connections, and rejects malformed or oversized telemetry lines without terminating other connections.
@@ -20,6 +20,7 @@ The in-memory node registry retains each node's latest telemetry and provides av
 - `POST /api/simulator/storm` triggers the simulated storm.
 - `GET /api/nodes` returns registered node telemetry, or sample city nodes when the registry is empty.
 - `GET /api/metrics` reports active TCP connections, the observed ingested-ping rate, average latest grid load, heap usage in MB, JVM active threads, and simulator client/registry counts.
+- `ws://localhost:8080/ws/grid` streams node samples, aggregate grid metrics, and the 50 most recent state transitions once per second; grid overload changes are pushed immediately.
 
 ## Local setup
 
@@ -44,7 +45,7 @@ npm install
 npm run dev
 ```
 
-The Vite development server proxies `/api` requests to the backend on port `8080`. The dashboard displays the bundled San Francisco demo grid when the backend is unavailable; `GET /api/nodes` returns registered telemetry or sample nodes when the registry is empty.
+The Vite development server proxies `/api` requests to the backend on port `8080`. The dashboard connects directly to the WebSocket endpoint on port `8080`, reconnects automatically, and displays the bundled San Francisco demo grid until live node snapshots arrive. Set `VITE_GRID_WS_URL` to override the WebSocket URL.
 
 Example telemetry line:
 

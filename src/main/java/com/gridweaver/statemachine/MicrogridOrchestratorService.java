@@ -2,6 +2,8 @@ package com.gridweaver.statemachine;
 
 import com.gridweaver.model.GridNodeTelemetry;
 import com.gridweaver.store.GridNodeRegistry;
+import com.gridweaver.websocket.GridTelemetryWebSocketHandler;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.statemachine.StateMachine;
 import org.springframework.statemachine.config.StateMachineFactory;
 import org.springframework.statemachine.listener.StateMachineListenerAdapter;
@@ -21,6 +23,7 @@ public class MicrogridOrchestratorService {
 
     private final GridNodeRegistry nodeRegistry;
     private final StateMachineFactory<BatteryState, GridEvent> stateMachineFactory;
+    private final GridTelemetryWebSocketHandler webSocketHandler;
     private final Map<String, StateMachine<BatteryState, GridEvent>> stateMachines =
             new ConcurrentHashMap<>();
     private final ConcurrentLinkedDeque<StateTransitionEvent> transitionEvents =
@@ -28,11 +31,20 @@ public class MicrogridOrchestratorService {
     private final Object gridConditionLock = new Object();
     private GridCondition gridCondition = GridCondition.NORMALIZED;
 
+    @Autowired
+    public MicrogridOrchestratorService(
+            GridNodeRegistry nodeRegistry,
+            StateMachineFactory<BatteryState, GridEvent> stateMachineFactory,
+            GridTelemetryWebSocketHandler webSocketHandler) {
+        this.nodeRegistry = nodeRegistry;
+        this.stateMachineFactory = stateMachineFactory;
+        this.webSocketHandler = webSocketHandler;
+    }
+
     public MicrogridOrchestratorService(
             GridNodeRegistry nodeRegistry,
             StateMachineFactory<BatteryState, GridEvent> stateMachineFactory) {
-        this.nodeRegistry = nodeRegistry;
-        this.stateMachineFactory = stateMachineFactory;
+        this(nodeRegistry, stateMachineFactory, null);
     }
 
     public void processTelemetry(GridNodeTelemetry telemetry) {
@@ -51,6 +63,9 @@ public class MicrogridOrchestratorService {
         }
         if (!conditionChanged && isHomeBattery(telemetry)) {
             sendEvent(telemetry, event);
+        }
+        if (conditionChanged && event == GridEvent.GRID_OVERLOAD && webSocketHandler != null) {
+            webSocketHandler.broadcastSnapshot();
         }
     }
 
@@ -80,6 +95,10 @@ public class MicrogridOrchestratorService {
                     counts.compute(state, (ignored, count) -> count + 1);
                 });
         return Map.copyOf(counts);
+    }
+
+    public BatteryState getBatteryState(String nodeId) {
+        return stateOf(nodeId);
     }
 
     private void sendEvent(GridNodeTelemetry telemetry, GridEvent event) {
