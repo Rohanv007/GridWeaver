@@ -16,3 +16,5 @@ gridweaver:
     node-count: 10000
     telemetry-interval: 1s
     default-zone-id: zone-1
+  benchmark:
+    max-tasks: 50000
