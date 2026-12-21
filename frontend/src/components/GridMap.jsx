@@ -1,5 +1,5 @@
-import L from 'leaflet';
-import { Circle, MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
+import { memo } from 'react';
+import { Circle, CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet';
 
 const zoneStyles = {
   'Zone-North': { color: '#4cc9f0', center: [37.791, -122.436], radius: 1500 },
@@ -7,28 +7,61 @@ const zoneStyles = {
   'Zone-South': { color: '#f59e0b', center: [37.749, -122.419], radius: 1600 },
 };
 
-const markerStatusClasses = {
-  IDLE: 'grid-marker--idle',
-  CHARGING: 'grid-marker--charging',
-  DISCHARGING: 'grid-marker--discharging',
-  FAULT: 'grid-marker--fault',
+const markerStyles = {
+  IDLE: { color: '#d3dae0', fillColor: '#8795a1' },
+  CHARGING: { color: '#c4f6df', fillColor: '#59d9a1' },
+  DISCHARGING: { color: '#ffe1b2', fillColor: '#f5ad4e' },
+  FAULT: { color: '#ffd1d5', fillColor: '#f45b69' },
 };
-
-function nodeIcon(node) {
-  const isSolar = node.nodeType === 'SOLAR_PANEL';
-  const statusClass = markerStatusClasses[node.status] ?? markerStatusClasses.IDLE;
-  return L.divIcon({
-    className: 'grid-marker-shell',
-    html: `<span class="grid-marker ${statusClass}">${isSolar ? 'S' : 'B'}</span>`,
-    iconSize: [30, 30],
-    iconAnchor: [15, 15],
-    popupAnchor: [0, -14],
-  });
-}
 
 function formatNodeType(nodeType) {
   return nodeType === 'SOLAR_PANEL' ? 'Solar panel' : 'Home battery';
 }
+
+function NodeMarker({ node }) {
+  const markerStyle = markerStyles[node.status] ?? markerStyles.IDLE;
+  return (
+    <CircleMarker
+      center={[node.latitude, node.longitude]}
+      radius={8}
+      pathOptions={{
+        ...markerStyle,
+        fillOpacity: 0.95,
+        weight: 2,
+      }}
+    >
+      <Popup>
+        <div className="node-popup">
+          <div className="node-popup__eyebrow">{node.zoneId}</div>
+          <strong>{node.nodeId}</strong>
+          <span>{formatNodeType(node.nodeType)}</span>
+          <div className="node-popup__metrics">
+            <span>Output <b>{Number(node.outputKw).toFixed(1)} kW</b></span>
+            <span>Battery <b>{Number(node.batterySoC).toFixed(0)}%</b></span>
+            <span>Grid load <b>{Number(node.gridLoadPercent).toFixed(0)}%</b></span>
+            <span>Status <b>{node.status ?? 'UNKNOWN'}</b></span>
+          </div>
+        </div>
+      </Popup>
+    </CircleMarker>
+  );
+}
+
+function areNodeMarkerPropsEqual(previous, next) {
+  const previousNode = previous.node;
+  const nextNode = next.node;
+  return previousNode.nodeId === nextNode.nodeId
+    && previousNode.latitude === nextNode.latitude
+    && previousNode.longitude === nextNode.longitude
+    && previousNode.nodeType === nextNode.nodeType
+    && previousNode.zoneId === nextNode.zoneId
+    && previousNode.status === nextNode.status
+    && previousNode.outputKw === nextNode.outputKw
+    && previousNode.batterySoC === nextNode.batterySoC
+    && previousNode.gridLoadPercent === nextNode.gridLoadPercent;
+}
+
+const MemoizedNodeMarker = memo(NodeMarker, areNodeMarkerPropsEqual);
 
 export default function GridMap({ nodes }) {
   return (
@@ -39,6 +72,7 @@ export default function GridMap({ nodes }) {
       minZoom={11}
       maxZoom={18}
       scrollWheelZoom
+      preferCanvas
     >
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
@@ -59,25 +93,7 @@ export default function GridMap({ nodes }) {
         />
       ))}
       {nodes.map((node) => (
-        <Marker
-          key={node.nodeId}
-          position={[node.latitude, node.longitude]}
-          icon={nodeIcon(node)}
-        >
-          <Popup>
-            <div className="node-popup">
-              <div className="node-popup__eyebrow">{node.zoneId}</div>
-              <strong>{node.nodeId}</strong>
-              <span>{formatNodeType(node.nodeType)}</span>
-              <div className="node-popup__metrics">
-                <span>Output <b>{Number(node.outputKw).toFixed(1)} kW</b></span>
-                <span>Battery <b>{Number(node.batterySoC).toFixed(0)}%</b></span>
-                <span>Grid load <b>{Number(node.gridLoadPercent).toFixed(0)}%</b></span>
-                <span>Status <b>{node.status ?? 'UNKNOWN'}</b></span>
-              </div>
-            </div>
-          </Popup>
-        </Marker>
+        <MemoizedNodeMarker key={node.nodeId} node={node} />
       ))}
     </MapContainer>
   );

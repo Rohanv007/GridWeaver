@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import BenchmarkModal from './components/BenchmarkModal.jsx';
+import EventLogPanel from './components/EventLogPanel.jsx';
 import GridMap from './components/GridMap.jsx';
 import { MOCK_CITY_GRID } from './data/mockCityGrid.js';
 import { useGridWebSocket } from './hooks/useGridWebSocket.js';
@@ -93,6 +95,7 @@ export default function App() {
             <button className="button--storm" type="button" onClick={() => sendControl('/api/simulator/storm', 'Storm')} disabled={isControlling}>
               <span className="button-icon">⚡</span> TRIGGER STORM
             </button>
+            <BenchmarkModal />
           </div>
           {controlMessage && <span className="control-message" role="status">{controlMessage}</span>}
         </div>
@@ -110,6 +113,7 @@ export default function App() {
             <span><i className="legend-dot legend-dot--discharging" /> Discharging</span>
             <span><i className="legend-dot legend-dot--fault" /> Fault</span>
           </div>
+          <EventLogPanel transitions={transitions} nodes={nodes} />
         </div>
         <div className="map-frame">
           <GridMap nodes={nodes} />
