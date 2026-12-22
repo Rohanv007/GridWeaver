@@ -97,6 +97,15 @@ public class MicrogridOrchestratorService {
         return Map.copyOf(counts);
     }
 
+    public void reset() {
+        synchronized (gridConditionLock) {
+            stateMachines.values().forEach(StateMachine::stop);
+            stateMachines.clear();
+            transitionEvents.clear();
+            gridCondition = GridCondition.NORMALIZED;
+        }
+    }
+
     public BatteryState getBatteryState(String nodeId) {
         return stateOf(nodeId);
     }

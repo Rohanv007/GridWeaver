@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Circle, CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet';
+import { Circle, CircleMarker, MapContainer, TileLayer } from 'react-leaflet';
 
 const zoneStyles = {
   'Zone-North': { color: '#4cc9f0', center: [37.791, -122.436], radius: 1500 },
@@ -14,11 +14,7 @@ const markerStyles = {
   FAULT: { color: '#ffd1d5', fillColor: '#f45b69' },
 };
 
-function formatNodeType(nodeType) {
-  return nodeType === 'SOLAR_PANEL' ? 'Solar panel' : 'Home battery';
-}
-
-function NodeMarker({ node }) {
+function NodeMarker({ node, onSelect, stormActive }) {
   const markerStyle = markerStyles[node.status] ?? markerStyles.IDLE;
   return (
     <CircleMarker
@@ -28,21 +24,10 @@ function NodeMarker({ node }) {
         ...markerStyle,
         fillOpacity: 0.95,
         weight: 2,
+        className: `node-marker${node.status === 'DISCHARGING' && stormActive ? ' node-marker--storm' : ''}`,
       }}
+      eventHandlers={{ click: () => onSelect(node) }}
     >
-      <Popup>
-        <div className="node-popup">
-          <div className="node-popup__eyebrow">{node.zoneId}</div>
-          <strong>{node.nodeId}</strong>
-          <span>{formatNodeType(node.nodeType)}</span>
-          <div className="node-popup__metrics">
-            <span>Output <b>{Number(node.outputKw).toFixed(1)} kW</b></span>
-            <span>Battery <b>{Number(node.batterySoC).toFixed(0)}%</b></span>
-            <span>Grid load <b>{Number(node.gridLoadPercent).toFixed(0)}%</b></span>
-            <span>Status <b>{node.status ?? 'UNKNOWN'}</b></span>
-          </div>
-        </div>
-      </Popup>
     </CircleMarker>
   );
 }
@@ -58,12 +43,43 @@ function areNodeMarkerPropsEqual(previous, next) {
     && previousNode.status === nextNode.status
     && previousNode.outputKw === nextNode.outputKw
     && previousNode.batterySoC === nextNode.batterySoC
-    && previousNode.gridLoadPercent === nextNode.gridLoadPercent;
+    && previousNode.gridLoadPercent === nextNode.gridLoadPercent
+    && previous.onSelect === next.onSelect
+    && previous.stormActive === next.stormActive;
 }
 
 const MemoizedNodeMarker = memo(NodeMarker, areNodeMarkerPropsEqual);
 
-export default function GridMap({ nodes }) {
+function HeatmapCircles({ nodes, mode }) {
+  if (mode === 'OFF') return null;
+  const isGeneration = mode === 'GENERATION';
+
+  return nodes.map((node) => {
+    const intensity = isGeneration
+      ? Math.min(Number(node.outputKw || 0) / 10, 1)
+      : Math.min(Number(node.gridLoadPercent || 0) / 100, 1);
+    const radius = 120 + intensity * 220;
+    const color = isGeneration ? '#34d399' : '#f59e0b';
+
+    return [1, 0.68, 0.36].map((scale, index) => (
+      <Circle
+        key={`heatmap-${mode}-${node.nodeId}-${scale}`}
+        center={[node.latitude, node.longitude]}
+        radius={radius * scale}
+        pathOptions={{
+          color,
+          fillColor: color,
+          fillOpacity: [0.025, 0.045, 0.075][index] * intensity,
+          opacity: 0,
+          weight: 0,
+          interactive: false,
+        }}
+      />
+    ));
+  });
+}
+
+export default function GridMap({ nodes, onSelectNode, heatmapMode, stormActive }) {
   return (
     <MapContainer
       className="grid-map"
@@ -72,7 +88,6 @@ export default function GridMap({ nodes }) {
       minZoom={11}
       maxZoom={18}
       scrollWheelZoom
-      preferCanvas
     >
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
@@ -92,8 +107,9 @@ export default function GridMap({ nodes }) {
           }}
         />
       ))}
+      <HeatmapCircles nodes={nodes} mode={heatmapMode} />
       {nodes.map((node) => (
-        <MemoizedNodeMarker key={node.nodeId} node={node} />
+        <MemoizedNodeMarker key={node.nodeId} node={node} onSelect={onSelectNode} stormActive={stormActive} />
       ))}
     </MapContainer>
   );

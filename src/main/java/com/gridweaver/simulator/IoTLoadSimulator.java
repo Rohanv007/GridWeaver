@@ -32,7 +32,7 @@ public class IoTLoadSimulator {
     private final String host;
     private final int port;
     private final Duration telemetryInterval;
-    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+    private ExecutorService executor = newExecutor();
     private final AtomicBoolean running = new AtomicBoolean();
     private final AtomicBoolean stormActive = new AtomicBoolean();
     private final AtomicInteger activeClients = new AtomicInteger();
@@ -57,6 +57,9 @@ public class IoTLoadSimulator {
         }
         if (!running.compareAndSet(false, true)) {
             return false;
+        }
+        if (executor.isShutdown()) {
+            executor = newExecutor();
         }
 
         int solarNodes = (nodeCount + 1) / 2;
@@ -84,19 +87,31 @@ public class IoTLoadSimulator {
         return activeClients.get();
     }
 
-    @PreDestroy
-    public void stop() {
+    public synchronized void reset() {
         running.set(false);
+        stormActive.set(false);
         executor.shutdownNow();
+        executor = newExecutor();
+    }
+
+    @PreDestroy
+    public synchronized void stop() {
+        running.set(false);
+        stormActive.set(false);
+        executor.shutdownNow();
+    }
+
+    private static ExecutorService newExecutor() {
+        return Executors.newVirtualThreadPerTaskExecutor();
     }
 
     private void submitClient(GridNodeTelemetry.NodeType nodeType, int index) {
         String nodeId = (nodeType == GridNodeTelemetry.NodeType.SOLAR_PANEL ? "solar-" : "battery-")
                 + String.format("%05d", index + 1);
-        executor.execute(() -> runClient(nodeId, nodeType));
+        executor.execute(() -> runClient(nodeId, nodeType, index));
     }
 
-    private void runClient(String nodeId, GridNodeTelemetry.NodeType nodeType) {
+    private void runClient(String nodeId, GridNodeTelemetry.NodeType nodeType, int index) {
         activeClients.incrementAndGet();
         try {
             while (running.get() && !Thread.currentThread().isInterrupted()) {
@@ -106,7 +121,7 @@ public class IoTLoadSimulator {
                     socket.setTcpNoDelay(true);
                     try (BufferedWriter writer = new BufferedWriter(
                             new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8))) {
-                        streamTelemetry(writer, nodeId, nodeType);
+                        streamTelemetry(writer, nodeId, nodeType, index);
                     }
                 } catch (IOException exception) {
                     if (running.get()) {
@@ -121,12 +136,20 @@ public class IoTLoadSimulator {
         }
     }
 
-    private void streamTelemetry(BufferedWriter writer, String nodeId, GridNodeTelemetry.NodeType nodeType)
+    private void streamTelemetry(
+            BufferedWriter writer,
+            String nodeId,
+            GridNodeTelemetry.NodeType nodeType,
+            int index)
             throws IOException {
         ThreadLocalRandom random = ThreadLocalRandom.current();
-        double latitude = random.nextDouble(24.0, 49.0);
-        double longitude = random.nextDouble(-125.0, -66.0);
-        String zoneId = "zone-" + random.nextInt(1, 21);
+        String[] zoneIds = {"Zone-North", "Zone-Central", "Zone-South"};
+        double[] zoneLatitudes = {37.791, 37.770, 37.749};
+        double[] zoneLongitudes = {-122.436, -122.419, -122.419};
+        int zoneIndex = index % zoneIds.length;
+        double latitude = zoneLatitudes[zoneIndex] + random.nextDouble(-0.006, 0.006);
+        double longitude = zoneLongitudes[zoneIndex] + random.nextDouble(-0.006, 0.006);
+        String zoneId = zoneIds[zoneIndex];
 
         while (running.get() && !Thread.currentThread().isInterrupted()) {
             boolean storm = stormActive.get();

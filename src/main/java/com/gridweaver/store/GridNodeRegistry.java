@@ -13,7 +13,7 @@ public class GridNodeRegistry {
     private final ConcurrentHashMap<String, GridNodeTelemetry> nodes = new ConcurrentHashMap<>();
     private final DoubleAdder gridLoadPercentTotal = new DoubleAdder();
 
-    public void record(GridNodeTelemetry telemetry) {
+    public synchronized void record(GridNodeTelemetry telemetry) {
         validateTelemetry(telemetry);
         nodes.compute(telemetry.nodeId(), (nodeId, previous) -> {
             double previousLoad = previous == null ? 0.0 : previous.gridLoadPercent();
@@ -29,7 +29,7 @@ public class GridNodeRegistry {
         }
     }
 
-    public int getRegisteredNodeCount() {
+    public synchronized int getRegisteredNodeCount() {
         return nodes.size();
     }
 
@@ -37,9 +37,14 @@ public class GridNodeRegistry {
         return Map.copyOf(nodes);
     }
 
-    public double getAverageGridLoadPercent() {
+    public synchronized double getAverageGridLoadPercent() {
         int nodeCount = nodes.size();
         return nodeCount == 0 ? 0.0 : gridLoadPercentTotal.sum() / nodeCount;
+    }
+
+    public synchronized void clear() {
+        nodes.clear();
+        gridLoadPercentTotal.reset();
     }
 
     public JvmMetrics getJvmMetrics() {

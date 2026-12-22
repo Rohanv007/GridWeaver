@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import BenchmarkModal from './components/BenchmarkModal.jsx';
 import EventLogPanel from './components/EventLogPanel.jsx';
 import GridMap from './components/GridMap.jsx';
+import MapLegend from './components/MapLegend.jsx';
+import NodeDetailCard from './components/NodeDetailCard.jsx';
 import { MOCK_CITY_GRID } from './data/mockCityGrid.js';
 import { useGridWebSocket } from './hooks/useGridWebSocket.js';
 
@@ -16,20 +18,34 @@ function normalizeNode(node) {
   return { ...node, status: statusFromTelemetry(node) };
 }
 
-function Metric({ label, value, suffix, accent }) {
+function Metric({ icon, label, value, suffix, tone, progress }) {
   return (
-    <div className={`metric${accent ? ' metric--accent' : ''}`}>
-      <span className="metric__label">{label}</span>
-      <div className="metric__value">{value}<small>{suffix}</small></div>
+    <div className={`kpi-card${tone ? ` kpi-card--${tone}` : ''}`}>
+      <div className="kpi-card__top">
+        <span className="kpi-card__icon" aria-hidden="true">{icon}</span>
+        <span className="metric__label">{label}</span>
+      </div>
+      <div className="kpi-card__value">{value}<small>{suffix}</small></div>
+      {progress !== undefined && (
+        <div className="kpi-card__progress" role="progressbar" aria-label="Grid load" aria-valuemin="0" aria-valuemax="100" aria-valuenow={progress}>
+          <span style={{ width: `${Math.min(100, Math.max(0, progress))}%` }} />
+        </div>
+      )}
     </div>
   );
 }
 
 export default function App() {
   const { nodes: liveNodes, metrics, connectionStatus, transitions } = useGridWebSocket();
-  const nodes = liveNodes.length > 0 ? liveNodes.map(normalizeNode) : MOCK_CITY_GRID;
+  const isDemo = liveNodes.length === 0;
+  const nodes = isDemo ? MOCK_CITY_GRID : liveNodes.map(normalizeNode);
   const [controlMessage, setControlMessage] = useState('');
   const [isControlling, setIsControlling] = useState(false);
+  const [nodeTypeFilter, setNodeTypeFilter] = useState('ALL');
+  const [zoneFilter, setZoneFilter] = useState('ALL');
+  const [heatmapMode, setHeatmapMode] = useState('OFF');
+  const [selectedNodeId, setSelectedNodeId] = useState(null);
+  const selectNode = useCallback((node) => setSelectedNodeId(node.nodeId), []);
 
   const summary = useMemo(() => {
     const solarNodes = nodes.filter((node) => node.nodeType === 'SOLAR_PANEL');
@@ -42,9 +58,23 @@ export default function App() {
       gridLoad: averageLoad.toFixed(0),
     };
   }, [nodes]);
-  const registeredNodeCount = metrics?.registeredNodes ?? nodes.length;
-  const generation = metrics?.totalSolarGenerationKw ?? summary.generation;
-  const gridLoad = metrics?.averageGridLoadPercent ?? summary.gridLoad;
+  const filteredNodes = useMemo(
+    () => nodes.filter((node) => (
+      (nodeTypeFilter === 'ALL' || node.nodeType === nodeTypeFilter)
+      && (zoneFilter === 'ALL' || node.zoneId === zoneFilter)
+    )),
+    [nodes, nodeTypeFilter, zoneFilter],
+  );
+  const selectedNode = nodes.find((node) => node.nodeId === selectedNodeId) ?? null;
+  const registeredNodeCount = isDemo ? nodes.length : metrics?.registeredNodes ?? nodes.length;
+  const generation = isDemo ? summary.generation : metrics?.totalSolarGenerationKw ?? summary.generation;
+  const gridLoad = Number(isDemo ? summary.gridLoad : metrics?.averageGridLoadPercent ?? summary.gridLoad);
+  const gridStatus = gridLoad > 80
+    ? 'STORM RESPONSE ACTIVE'
+    : gridLoad >= 65 ? 'ELEVATED LOAD' : 'HEALTHY';
+  const heapMemory = !isDemo && Number.isFinite(Number(metrics?.heapMemoryUsageMb))
+    ? Number(metrics.heapMemoryUsageMb).toFixed(0)
+    : '—';
 
   async function sendControl(path, label) {
     setIsControlling(true);
@@ -83,17 +113,28 @@ export default function App() {
       </header>
 
       <section className="dashboard-bar" aria-label="Grid telemetry summary">
-        <Metric label="TOTAL NODES" value={registeredNodeCount.toLocaleString()} suffix="nodes" />
-        <Metric label="ACTIVE SOLAR GENERATION" value={Number(generation).toFixed(1)} suffix="kW" accent />
-        <Metric label="GRID LOAD" value={Number(gridLoad).toFixed(0)} suffix="%" />
+        <div className="kpi-grid">
+          <Metric icon="⌂" label="ACTIVE CONNECTIONS" value={registeredNodeCount.toLocaleString()} suffix="nodes" tone="blue" />
+          <Metric icon="☼" label="SOLAR OUTPUT" value={Number(generation).toFixed(1)} suffix="kW" tone="green" />
+          <Metric icon="↗" label="GRID LOAD" value={gridLoad.toFixed(0)} suffix="%" tone={gridLoad > 80 ? 'red' : gridLoad >= 65 ? 'amber' : 'green'} progress={gridLoad} />
+          <Metric icon="▤" label="JVM RAM" value={heapMemory} suffix={heapMemory === '—' ? '' : 'MB'} tone="purple" />
+        </div>
         <div className="simulator-controls">
-          <span className="metric__label">SIMULATOR CONTROLS</span>
+          <div className="simulator-controls__heading">
+            <span className="metric__label">GRID CONTROLS</span>
+            <span className={`grid-status-pill grid-status-pill--${gridStatus.toLowerCase().replaceAll(' ', '-')}`}>
+              <i aria-hidden="true" />{gridStatus}
+            </span>
+          </div>
           <div className="simulator-controls__buttons">
-            <button type="button" onClick={() => sendControl('/api/simulator/start?nodes=10000', 'Simulator')} disabled={isControlling}>
-              <span className="button-icon">▶</span> START SIMULATOR
+            <button className="button--start" type="button" onClick={() => sendControl('/api/simulator/start?nodes=10000', 'Simulator')} disabled={isControlling}>
+              <span className="button-icon">▶</span> Start 10k Simulation
             </button>
             <button className="button--storm" type="button" onClick={() => sendControl('/api/simulator/storm', 'Storm')} disabled={isControlling}>
-              <span className="button-icon">⚡</span> TRIGGER STORM
+              <span className="button-icon">⚡</span> Simulate Storm Drop
+            </button>
+            <button className="button--reset" type="button" onClick={() => sendControl('/api/simulator/reset', 'Grid reset')} disabled={isControlling}>
+              <span className="button-icon">↺</span> Reset Grid
             </button>
             <BenchmarkModal />
           </div>
@@ -107,16 +148,42 @@ export default function App() {
             <span className="map-heading__eyebrow">DISTRIBUTION NETWORK / SAN FRANCISCO</span>
             <h1>City Microgrid</h1>
           </div>
-          <div className="map-legend">
-            <span><i className="legend-dot legend-dot--idle" /> Idle</span>
-            <span><i className="legend-dot legend-dot--charging" /> Charging</span>
-            <span><i className="legend-dot legend-dot--discharging" /> Discharging</span>
-            <span><i className="legend-dot legend-dot--fault" /> Fault</span>
+          <div className="map-heading__summary">
+            {isDemo && (
+              <span className="demo-indicator">
+                <i aria-hidden="true" />DEMO DATA — Start backend for live stream
+              </span>
+            )}
+            <span className="map-node-count">{filteredNodes.length.toLocaleString()} nodes shown</span>
           </div>
           <EventLogPanel transitions={transitions} nodes={nodes} />
         </div>
         <div className="map-frame">
-          <GridMap nodes={nodes} />
+          <GridMap
+            nodes={filteredNodes}
+            onSelectNode={selectNode}
+            heatmapMode={heatmapMode}
+            stormActive={gridLoad > 80}
+          />
+          <MapLegend
+            nodeType={nodeTypeFilter}
+            onNodeTypeChange={(value, clearZone = false) => {
+              setNodeTypeFilter(value);
+              if (clearZone) setZoneFilter('ALL');
+            }}
+            zone={zoneFilter}
+            onZoneChange={setZoneFilter}
+            heatmapMode={heatmapMode}
+            onHeatmapModeChange={setHeatmapMode}
+          />
+          <NodeDetailCard
+            node={selectedNode}
+            stormActive={gridLoad > 80}
+            onClose={() => setSelectedNodeId(null)}
+          />
+          {filteredNodes.length === 0 && (
+            <div className="map-empty-state">No nodes match these filters. Choose a different filter to continue.</div>
+          )}
           <div className="map-coordinates">37.7705° N&nbsp; / &nbsp;122.4194° W</div>
           <div className="map-scale">CITY GRID&nbsp; • &nbsp;3 ZONES</div>
         </div>

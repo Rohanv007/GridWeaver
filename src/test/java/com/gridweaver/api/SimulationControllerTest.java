@@ -15,7 +15,9 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class SimulationControllerTest {
@@ -63,6 +65,36 @@ class SimulationControllerTest {
 
         assertEquals(List.of(transition), controller.transitions(10));
         assertEquals(counts, controller.metrics().batteryStateCounts());
+    }
+
+    @Test
+    void resetStopsSimulationAndClearsGridState() {
+        GridNodeRegistry registry = new GridNodeRegistry();
+        registry.record(new GridNodeTelemetry(
+                "battery-live-01",
+                GridNodeTelemetry.NodeType.HOME_BATTERY,
+                "Zone-Central",
+                37.77,
+                -122.42,
+                1.0,
+                50.0,
+                70.0,
+                Instant.now()));
+        IoTLoadSimulator simulator = mock(IoTLoadSimulator.class);
+        MicrogridOrchestratorService orchestrator = mock(MicrogridOrchestratorService.class);
+        SimulationController controller = new SimulationController(
+                simulator,
+                mock(VirtualThreadTelemetryServer.class),
+                registry,
+                orchestrator);
+
+        SimulationController.ResetStatus result = controller.resetGrid().getBody();
+
+        assertTrue(result.reset());
+        assertEquals(0, registry.getRegisteredNodeCount());
+        assertEquals(0.0, registry.getAverageGridLoadPercent());
+        verify(simulator).reset();
+        verify(orchestrator).reset();
     }
 
     private SimulationController controller(GridNodeRegistry registry) {

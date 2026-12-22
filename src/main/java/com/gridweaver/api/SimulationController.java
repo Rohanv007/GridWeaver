@@ -62,6 +62,14 @@ public class SimulationController {
         return ResponseEntity.ok(new StormStatus(true, simulator.getActiveClients(), "Storm event active"));
     }
 
+    @PostMapping("/simulator/reset")
+    public ResponseEntity<ResetStatus> resetGrid() {
+        simulator.reset();
+        nodeRegistry.clear();
+        orchestrator.reset();
+        return ResponseEntity.ok(new ResetStatus(true, "Grid reset. Start a simulation to resume live telemetry."));
+    }
+
     @GetMapping("/nodes")
     public List<GridNodeTelemetry> nodes() {
         List<GridNodeTelemetry> currentNodes = nodeRegistry.getLatestTelemetry().values().stream()
@@ -121,6 +129,9 @@ public class SimulationController {
     }
 
     public record StormStatus(boolean active, int activeSimulatorClients, String message) {
+    }
+
+    public record ResetStatus(boolean reset, String message) {
     }
 
     public record MetricsResponse(
