@@ -37,6 +37,15 @@ mvn spring-boot:run
 
 The HTTP application listens on `http://localhost:8080`; the telemetry TCP listener listens on port `9091`. Override the listener address, port, or maximum line length with the corresponding `gridweaver.ingestion.*` properties in `application.yml` or Spring Boot command-line arguments.
 
+Kafka telemetry processing is disabled by default, so the backend routes telemetry directly to the in-memory registry and state machine. To enable the buffered Kafka path, start the single-node KRaft broker and enable the application property:
+
+```shell
+docker compose up -d
+mvn spring-boot:run -Dspring-boot.run.arguments=--gridweaver.kafka.enabled=true
+```
+
+Kafka is exposed on `localhost:9092`; telemetry is published to the `grid-telemetry` topic with `zoneId` as its key, preserving ordering within each zone.
+
 ### Run the frontend
 
 ```shell

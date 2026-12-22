@@ -14,15 +14,19 @@ public class GridNodeRegistry {
     private final DoubleAdder gridLoadPercentTotal = new DoubleAdder();
 
     public void record(GridNodeTelemetry telemetry) {
-        if (telemetry == null || telemetry.nodeId() == null || telemetry.nodeId().isBlank()
-                || telemetry.nodeType() == null) {
-            throw new IllegalArgumentException("Telemetry must include a node ID and node type");
-        }
+        validateTelemetry(telemetry);
         nodes.compute(telemetry.nodeId(), (nodeId, previous) -> {
             double previousLoad = previous == null ? 0.0 : previous.gridLoadPercent();
             gridLoadPercentTotal.add(telemetry.gridLoadPercent() - previousLoad);
             return telemetry;
         });
+    }
+
+    public static void validateTelemetry(GridNodeTelemetry telemetry) {
+        if (telemetry == null || telemetry.nodeId() == null || telemetry.nodeId().isBlank()
+                || telemetry.nodeType() == null) {
+            throw new IllegalArgumentException("Telemetry must include a node ID and node type");
+        }
     }
 
     public int getRegisteredNodeCount() {
