@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
@@ -81,6 +82,43 @@ public class MicrogridOrchestratorService {
             recent.add(event);
         }
         return List.copyOf(recent);
+    }
+
+    public List<StateTransitionEvent> getTransitions(String zone, String state, String query, int limit) {
+        if (limit < 1) {
+            throw new IllegalArgumentException("Transition limit must be positive");
+        }
+        String normalizedZone = normalizeFilter(zone);
+        String normalizedState = normalizeFilter(state);
+        String normalizedQuery = normalizeFilter(query);
+        String nodeIdQuery = normalizedQuery == null ? null : normalizedQuery.toLowerCase(Locale.ROOT);
+        Map<String, GridNodeTelemetry> latestTelemetry = normalizedZone == null
+                ? Map.of()
+                : nodeRegistry.getLatestTelemetry();
+        List<StateTransitionEvent> matches = new ArrayList<>(Math.min(limit, transitionEvents.size()));
+        for (StateTransitionEvent event : transitionEvents) {
+            if (normalizedZone != null) {
+                GridNodeTelemetry telemetry = latestTelemetry.get(event.nodeId());
+                if (telemetry == null || !normalizedZone.equalsIgnoreCase(telemetry.zoneId())) {
+                    continue;
+                }
+            }
+            if (normalizedState != null && !normalizedState.equalsIgnoreCase(event.toState().name())) {
+                continue;
+            }
+            if (nodeIdQuery != null && !event.nodeId().toLowerCase(Locale.ROOT).contains(nodeIdQuery)) {
+                continue;
+            }
+            matches.add(event);
+            if (matches.size() == limit) {
+                break;
+            }
+        }
+        return List.copyOf(matches);
+    }
+
+    private String normalizeFilter(String filter) {
+        return filter == null || filter.isBlank() ? null : filter.trim();
     }
 
     public Map<BatteryState, Long> getBatteryStateCounts() {

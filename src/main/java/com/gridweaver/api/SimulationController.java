@@ -8,7 +8,10 @@ import com.gridweaver.statemachine.MicrogridOrchestratorService;
 import com.gridweaver.statemachine.StateTransitionEvent;
 import com.gridweaver.store.GridNodeRegistry;
 import com.gridweaver.store.GridNodeRegistry.JvmMetrics;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 @RestController
@@ -80,8 +84,60 @@ public class SimulationController {
 
     @GetMapping("/transitions")
     public List<StateTransitionEvent> transitions(
+            @RequestParam(required = false) String zone,
+            @RequestParam(required = false) String state,
+            @RequestParam(name = "q", required = false) String query,
             @RequestParam(defaultValue = "100") int limit) {
-        return orchestrator.getRecentTransitions(limit);
+        return orchestrator.getTransitions(zone, state, query, limit);
+    }
+
+    @GetMapping("/transitions/export")
+    public ResponseEntity<?> exportTransitions(
+            @RequestParam(defaultValue = "csv") String format,
+            @RequestParam(required = false) String zone,
+            @RequestParam(required = false) String state,
+            @RequestParam(name = "q", required = false) String query,
+            @RequestParam(defaultValue = "10000") int limit) {
+        String normalizedFormat = format.trim().toLowerCase(Locale.ROOT);
+        if (!normalizedFormat.equals("csv") && !normalizedFormat.equals("json")) {
+            return ResponseEntity.badRequest().body("format must be csv or json");
+        }
+
+        List<StateTransitionEvent> transitions = orchestrator.getTransitions(zone, state, query, limit);
+        String filename = "gridweaver-audit-log." + normalizedFormat;
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentDisposition(ContentDisposition.attachment().filename(filename).build());
+        if (normalizedFormat.equals("json")) {
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            return new ResponseEntity<>(transitions, headers, HttpStatus.OK);
+        }
+        headers.setContentType(MediaType.parseMediaType("text/csv"));
+        return new ResponseEntity<>(transitionsCsv(transitions), headers, HttpStatus.OK);
+    }
+
+    private String transitionsCsv(List<StateTransitionEvent> transitions) {
+        StringBuilder csv = new StringBuilder("nodeId,zone,fromState,toState,event,occurredAt\r\n");
+        Map<String, GridNodeTelemetry> latestTelemetry = nodeRegistry.getLatestTelemetry();
+        for (StateTransitionEvent transition : transitions) {
+            GridNodeTelemetry telemetry = latestTelemetry.get(transition.nodeId());
+            csv.append(csvCell(transition.nodeId())).append(',')
+                    .append(csvCell(telemetry == null ? "" : telemetry.zoneId())).append(',')
+                    .append(csvCell(transition.fromState().name())).append(',')
+                    .append(csvCell(transition.toState().name())).append(',')
+                    .append(csvCell(transition.event().name())).append(',')
+                    .append(csvCell(transition.occurredAt().toString())).append("\r\n");
+        }
+        return csv.toString();
+    }
+
+    private String csvCell(String value) {
+        if (value == null) {
+            return "";
+        }
+        if (value.contains(",") || value.contains("\"") || value.contains("\r") || value.contains("\n")) {
+            return "\"" + value.replace("\"", "\"\"") + "\"";
+        }
+        return value;
     }
 
     private List<GridNodeTelemetry> sampleNodes() {

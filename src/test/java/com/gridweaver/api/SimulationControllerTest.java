@@ -9,6 +9,7 @@ import com.gridweaver.statemachine.MicrogridOrchestratorService;
 import com.gridweaver.statemachine.StateTransitionEvent;
 import com.gridweaver.store.GridNodeRegistry;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 
 import java.time.Instant;
 import java.util.List;
@@ -59,12 +60,36 @@ class SimulationControllerTest {
                 "battery-1", BatteryState.IDLE, BatteryState.DISCHARGING,
                 GridEvent.GRID_OVERLOAD, Instant.now());
         Map<BatteryState, Long> counts = Map.of(BatteryState.DISCHARGING, 1L);
-        when(orchestrator.getRecentTransitions(10)).thenReturn(List.of(transition));
+        when(orchestrator.getTransitions(null, null, null, 10)).thenReturn(List.of(transition));
+        when(orchestrator.getTransitions("Zone-North", "DISCHARGING", "battery-1", 25))
+                .thenReturn(List.of(transition));
         when(orchestrator.getBatteryStateCounts()).thenReturn(counts);
         SimulationController controller = controller(new GridNodeRegistry(), orchestrator);
 
-        assertEquals(List.of(transition), controller.transitions(10));
+        assertEquals(List.of(transition), controller.transitions(null, null, null, 10));
+        assertEquals(List.of(transition),
+                controller.transitions("Zone-North", "DISCHARGING", "battery-1", 25));
         assertEquals(counts, controller.metrics().batteryStateCounts());
+    }
+
+    @Test
+    void exportsFilteredTransitionsAsDownloadableCsv() {
+        MicrogridOrchestratorService orchestrator = mock(MicrogridOrchestratorService.class);
+        StateTransitionEvent transition = new StateTransitionEvent(
+                "battery-1", BatteryState.IDLE, BatteryState.DISCHARGING,
+                GridEvent.GRID_OVERLOAD, Instant.parse("2026-01-01T00:00:00Z"));
+        when(orchestrator.getTransitions("Zone-North", null, "battery", 10000))
+                .thenReturn(List.of(transition));
+        SimulationController controller = controller(new GridNodeRegistry(), orchestrator);
+
+        var response = controller.exportTransitions("csv", "Zone-North", null, "battery", 10000);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals("attachment; filename=\"gridweaver-audit-log.csv\"",
+                response.getHeaders().getFirst("Content-Disposition"));
+        assertEquals("nodeId,zone,fromState,toState,event,occurredAt\r\n"
+                        + "battery-1,,IDLE,DISCHARGING,GRID_OVERLOAD,2026-01-01T00:00:00Z\r\n",
+                response.getBody());
     }
 
     @Test

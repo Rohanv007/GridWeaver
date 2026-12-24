@@ -46,6 +46,13 @@ export default function App() {
   const [heatmapMode, setHeatmapMode] = useState('OFF');
   const [selectedNodeId, setSelectedNodeId] = useState(null);
   const selectNode = useCallback((node) => setSelectedNodeId(node.nodeId), []);
+  const focusNode = useCallback((nodeId) => {
+    const node = nodes.find((item) => item.nodeId === nodeId);
+    if (!node) return;
+    setNodeTypeFilter('ALL');
+    setZoneFilter(node.zoneId ?? 'ALL');
+    setSelectedNodeId(nodeId);
+  }, [nodes]);
 
   const summary = useMemo(() => {
     const solarNodes = nodes.filter((node) => node.nodeType === 'SOLAR_PANEL');
@@ -156,7 +163,12 @@ export default function App() {
             )}
             <span className="map-node-count">{filteredNodes.length.toLocaleString()} nodes shown</span>
           </div>
-          <EventLogPanel transitions={transitions} nodes={nodes} />
+          <EventLogPanel
+            transitions={transitions}
+            nodes={nodes}
+            isDemo={isDemo}
+            onFocusNode={focusNode}
+          />
         </div>
         <div className="map-frame">
           <GridMap

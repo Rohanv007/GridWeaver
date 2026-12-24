@@ -36,6 +36,8 @@ class MicrogridOrchestratorServiceTest {
             assertEquals(1L, orchestrator.getBatteryStateCounts().get(BatteryState.DISCHARGING));
             assertEquals(GridEvent.GRID_OVERLOAD,
                     orchestrator.getRecentTransitions(10).get(0).event());
+            assertEquals(1, orchestrator.getTransitions("zone-1", "DISCHARGING", "BATTERY-1", 10).size());
+            assertEquals(0, orchestrator.getTransitions("Zone-South", null, null, 10).size());
 
             registry.record(telemetry("battery-1", 98.0, 44.9));
             orchestrator.processTelemetry(registry.getLatestTelemetry().get("battery-1"));
