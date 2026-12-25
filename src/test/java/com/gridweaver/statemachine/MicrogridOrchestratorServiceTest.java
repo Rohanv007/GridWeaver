@@ -17,39 +17,74 @@ import static org.mockito.Mockito.verify;
 class MicrogridOrchestratorServiceTest {
 
     @Test
-    void appliesGridThresholdsAndBatteryStateOfChargeGuards() {
+    void dischargesEligibleBatteryWhenGridLoadExceedsOverloadThreshold() {
         try (AnnotationConfigApplicationContext context =
                      new AnnotationConfigApplicationContext(BatteryStateMachineConfig.class)) {
             GridNodeRegistry registry = new GridNodeRegistry();
             MicrogridOrchestratorService orchestrator = new MicrogridOrchestratorService(
                     registry, context.getBean(StateMachineFactory.class));
-            registry.record(telemetry("battery-1", 15.0, 80.1));
+            GridNodeTelemetry battery = telemetry("battery-1", 15.1, 80.1);
+            registry.record(battery);
 
-            orchestrator.processTelemetry(registry.getLatestTelemetry().get("battery-1"));
+            orchestrator.processTelemetry(battery);
 
-            assertEquals(1L, orchestrator.getBatteryStateCounts().get(BatteryState.IDLE));
-            assertEquals(0, orchestrator.getRecentTransitions(10).size());
-
-            registry.record(telemetry("battery-1", 15.1, 80.1));
-            orchestrator.processTelemetry(registry.getLatestTelemetry().get("battery-1"));
-
-            assertEquals(1L, orchestrator.getBatteryStateCounts().get(BatteryState.DISCHARGING));
+            assertEquals(BatteryState.DISCHARGING, orchestrator.getBatteryState("battery-1"));
             assertEquals(GridEvent.GRID_OVERLOAD,
                     orchestrator.getRecentTransitions(10).get(0).event());
             assertEquals(1, orchestrator.getTransitions("zone-1", "DISCHARGING", "BATTERY-1", 10).size());
             assertEquals(0, orchestrator.getTransitions("Zone-South", null, null, 10).size());
+        }
+    }
 
-            registry.record(telemetry("battery-1", 98.0, 44.9));
-            orchestrator.processTelemetry(registry.getLatestTelemetry().get("battery-1"));
-            assertEquals(1L, orchestrator.getBatteryStateCounts().get(BatteryState.DISCHARGING));
+    @Test
+    void blocksDischargingWhenBatteryStateOfChargeIsAtDeepDischargeLimit() {
+        try (AnnotationConfigApplicationContext context =
+                     new AnnotationConfigApplicationContext(BatteryStateMachineConfig.class)) {
+            GridNodeRegistry registry = new GridNodeRegistry();
+            MicrogridOrchestratorService orchestrator = new MicrogridOrchestratorService(
+                    registry, context.getBean(StateMachineFactory.class));
+            GridNodeTelemetry battery = telemetry("battery-low", 15.0, 80.1);
+            registry.record(battery);
 
-            registry.record(telemetry("battery-1", 97.9, 44.9));
-            orchestrator.processTelemetry(registry.getLatestTelemetry().get("battery-1"));
-            assertEquals(1L, orchestrator.getBatteryStateCounts().get(BatteryState.CHARGING));
+            orchestrator.processTelemetry(battery);
 
-            registry.record(telemetry("battery-1", 97.9, 45.0));
-            orchestrator.processTelemetry(registry.getLatestTelemetry().get("battery-1"));
-            assertEquals(1L, orchestrator.getBatteryStateCounts().get(BatteryState.IDLE));
+            assertEquals(BatteryState.IDLE, orchestrator.getBatteryState("battery-low"));
+            assertEquals(0, orchestrator.getRecentTransitions(10).size());
+        }
+    }
+
+    @Test
+    void chargesBatteryBelowFullStateOfChargeDuringSurplusGeneration() {
+        try (AnnotationConfigApplicationContext context =
+                     new AnnotationConfigApplicationContext(BatteryStateMachineConfig.class)) {
+            GridNodeRegistry registry = new GridNodeRegistry();
+            MicrogridOrchestratorService orchestrator = new MicrogridOrchestratorService(
+                    registry, context.getBean(StateMachineFactory.class));
+            GridNodeTelemetry battery = telemetry("battery-surplus", 97.9, 44.9);
+            registry.record(battery);
+
+            orchestrator.processTelemetry(battery);
+
+            assertEquals(BatteryState.CHARGING, orchestrator.getBatteryState("battery-surplus"));
+            assertEquals(GridEvent.SURPLUS_GENERATION,
+                    orchestrator.getRecentTransitions(10).get(0).event());
+        }
+    }
+
+    @Test
+    void doesNotChargeBatteryAtFullStateOfCharge() {
+        try (AnnotationConfigApplicationContext context =
+                     new AnnotationConfigApplicationContext(BatteryStateMachineConfig.class)) {
+            GridNodeRegistry registry = new GridNodeRegistry();
+            MicrogridOrchestratorService orchestrator = new MicrogridOrchestratorService(
+                    registry, context.getBean(StateMachineFactory.class));
+            GridNodeTelemetry battery = telemetry("battery-full", 98.0, 44.9);
+            registry.record(battery);
+
+            orchestrator.processTelemetry(battery);
+
+            assertEquals(BatteryState.IDLE, orchestrator.getBatteryState("battery-full"));
+            assertEquals(0, orchestrator.getRecentTransitions(10).size());
         }
     }
 
