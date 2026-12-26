@@ -1,65 +1,84 @@
 # GridWeaver
 
-GridWeaver (Virtual Thread IoT Microgrid State Engine) is a Java 21 backend foundation for collecting microgrid device telemetry and coordinating grid state.
+GridWeaver is a virtual-thread IoT microgrid state engine and live GIS dashboard. It ingests device telemetry, models battery state transitions, and provides regional balancing and concurrency-demo APIs.
 
 ## Architecture
 
-- **Java 21 Virtual Threads**: Spring Boot uses virtual threads for web request handling. The TCP ingestion service schedules each connected IoT node on a virtual thread.
-- **Spring State Machine**: Provides the foundation for modeling node and microgrid state transitions.
-- **Apache Kafka**: Provides an event-streaming path for telemetry and grid events.
-- **React and Leaflet GIS**: Live dashboard for mapping grid nodes and their state transitions over WebSocket.
-- **Telemetry ingestion**: Devices connect to the TCP listener on port `9091` and send one JSON telemetry record per line (UTF-8, newline-delimited JSON). A connection can send multiple records.
+- **Java 21 and Spring Boot** run the HTTP API and handle concurrent telemetry connections using virtual threads.
+- **10,000-client IoT simulator** drives persistent virtual-thread telemetry clients; a storm control changes solar output and reported grid load.
+- **Spring State Machine** coordinates battery and microgrid state transitions, which are available to the audit log and live stream.
+- **Regional zone-balancing engine** calculates transfers from low-load zones (below 55%) with surplus power to overloaded zones (above 75%) with unmet demand.
+- **Apache Kafka in KRaft mode** is an optional telemetry buffering path. It is disabled by default; the included Docker Compose service runs a single-node KRaft broker.
+- **React, Leaflet, and Vite** provide the interactive Canvas GIS dashboard with zone/node filters, heatmap, live node details, and WebSocket telemetry.
+- **Filterable audit log** supports state, zone, and node-ID filters, node focus, and CSV export.
+- **50,000-task concurrency benchmark** compares virtual threads with a platform-thread pool.
 
-The TCP listener accepts connections concurrently, tracks active connections, and rejects malformed or oversized telemetry lines without terminating other connections.
+Telemetry devices may connect to the TCP listener on port `9091` and send UTF-8 newline-delimited JSON records. The listener accepts multiple records per connection and isolates malformed or oversized lines. The HTTP API is served on port `8080`; the dashboard receives live updates at `ws://localhost:8080/ws/grid`.
 
-The in-memory node registry retains each node's latest telemetry and provides average grid load and JVM heap/thread metrics. The built-in simulator can generate up to 10,000 persistent virtual-thread clients; a storm event reduces solar output and raises reported grid load.
-
-### Simulation and metrics API
-
-- `POST /api/simulator/start?nodes=10000` starts the simulator (the node count must be between 1 and 10,000; an omitted count defaults to 10,000).
-- `POST /api/simulator/storm` triggers the simulated storm.
-- `GET /api/nodes` returns registered node telemetry, or sample city nodes when the registry is empty.
-- `GET /api/metrics` reports active TCP connections, the observed ingested-ping rate, average latest grid load, heap usage in MB, JVM active threads, and simulator client/registry counts.
-- `ws://localhost:8080/ws/grid` streams node samples, aggregate grid metrics, and the 50 most recent state transitions once per second; grid overload changes are pushed immediately.
-
-## Local setup
+## Quick Start
 
 ### Requirements
 
 - JDK 21 or newer
 - Apache Maven 3.9+
+- Node.js and npm
+- Docker Compose (optional, for Kafka)
+
+### One-command demo (Windows)
+
+From the repository root, run:
+
+```powershell
+.\run-gridweaver.ps1
+```
+
+The script opens separate PowerShell windows for the backend and frontend, installs frontend npm dependencies, and starts Vite. The dashboard starts in demo mode until the backend is ready. Kafka is optional and is not started by this script.
 
 ### Run the backend
 
-```shell
+```powershell
 mvn spring-boot:run
 ```
 
-The HTTP application listens on `http://localhost:8080`; the telemetry TCP listener listens on port `9091`. Override the listener address, port, or maximum line length with the corresponding `gridweaver.ingestion.*` properties in `application.yml` or Spring Boot command-line arguments.
-
-Kafka telemetry processing is disabled by default, so the backend routes telemetry directly to the in-memory registry and state machine. To enable the buffered Kafka path, start the single-node KRaft broker and enable the application property:
-
-```shell
-docker compose up -d
-mvn spring-boot:run -Dspring-boot.run.arguments=--gridweaver.kafka.enabled=true
-```
-
-Kafka is exposed on `localhost:9092`; telemetry is published to the `grid-telemetry` topic with `zoneId` as its key, preserving ordering within each zone.
-
 ### Run the frontend
 
-```shell
+```powershell
 cd frontend
 npm install
 npm run dev
 ```
 
-The Vite development server proxies `/api` requests to the backend on port `8080`. The dashboard connects directly to the WebSocket endpoint on port `8080`, reconnects automatically, and displays the bundled San Francisco demo grid until live node snapshots arrive. Set `VITE_GRID_WS_URL` to override the WebSocket URL.
+Vite serves the dashboard locally and proxies `/api` requests to the backend on port `8080`. The WebSocket client reconnects automatically. Set `VITE_GRID_WS_URL` to override the WebSocket URL.
 
-Example telemetry line:
+### Optional Kafka (KRaft)
+
+Start the local broker, then run the backend with Kafka telemetry enabled:
+
+```powershell
+docker compose up -d
+mvn spring-boot:run "-Dspring-boot.run.arguments=--gridweaver.kafka.enabled=true"
+```
+
+Kafka is exposed on `localhost:9092`; telemetry is published to the `grid-telemetry` topic with `zoneId` as its key. Stop the broker with `docker compose down`.
+
+## API
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `POST` | `/api/simulator/start?nodes=10000` | Start the simulator with 1–10,000 virtual-thread clients (defaults to 10,000). |
+| `POST` | `/api/simulator/storm` | Trigger a simulated storm event. |
+| `GET` | `/api/metrics` | Read connection, ingestion-rate, grid-load, JVM, simulator, registry, and battery-state metrics. |
+| `GET` | `/api/transitions` | Query state transitions; optional `zone`, `state`, `q`, and `limit` filters. |
+| `GET` | `/api/transitions/export?format=csv` | Download the filtered audit log as CSV (or JSON with `format=json`). |
+| `POST` | `/api/zones/transfers` | Calculate regional transfers from a JSON array of zone metrics (`zoneId`, `gridLoadPercent`, `availableSurplusKw`, `unmetDemandKw`); returns transfer events. |
+| `POST` | `/api/benchmark/run?tasks=50000` | Run virtual-thread and platform-thread-pool concurrency tests (maximum 50,000 tasks). |
+
+`GET /api/nodes` returns the current telemetry snapshots, or sample city nodes while the registry is empty. The WebSocket endpoint `ws://localhost:8080/ws/grid` streams node snapshots, aggregate metrics, and recent state transitions.
+
+Example telemetry line accepted by the TCP listener:
 
 ```json
 {"nodeId":"solar-001","nodeType":"SOLAR_PANEL","zoneId":"zone-1","latitude":37.7749,"longitude":-122.4194,"outputKw":4.2,"batterySoC":0.0,"gridLoadPercent":63.5,"timestamp":"2026-01-15T12:00:00Z"}
 ```
 
-Simulation defaults are available under `gridweaver.simulation` in `src/main/resources/application.yml`.
+Simulation defaults are in `src/main/resources/application.yml`.
