@@ -4,6 +4,7 @@ import EventLogPanel from './components/EventLogPanel.jsx';
 import GridMap from './components/GridMap.jsx';
 import MapLegend from './components/MapLegend.jsx';
 import NodeDetailCard from './components/NodeDetailCard.jsx';
+import PipelineStatusBadge from './components/PipelineStatusBadge.jsx';
 import { MOCK_CITY_GRID } from './data/mockCityGrid.js';
 import { useGridWebSocket } from './hooks/useGridWebSocket.js';
 
@@ -36,7 +37,13 @@ function Metric({ icon, label, value, suffix, tone, progress }) {
 }
 
 export default function App() {
-  const { nodes: liveNodes, metrics, connectionStatus, transitions } = useGridWebSocket();
+  const {
+    nodes: liveNodes,
+    metrics,
+    connectionStatus,
+    transitions,
+    kafkaStatus,
+  } = useGridWebSocket();
   const isDemo = liveNodes.length === 0;
   const nodes = isDemo ? MOCK_CITY_GRID : liveNodes.map(normalizeNode);
   const [controlMessage, setControlMessage] = useState('');
@@ -109,6 +116,7 @@ export default function App() {
           </div>
         </div>
         <div className="topbar__right">
+          <PipelineStatusBadge status={kafkaStatus} />
           <div className="live-indicator">
             <span className={`live-indicator__dot live-indicator__dot--${connectionStatus.toLowerCase()}`} />
             {connectionStatus === 'CONNECTED' ? 'LIVE TELEMETRY' : connectionStatus}

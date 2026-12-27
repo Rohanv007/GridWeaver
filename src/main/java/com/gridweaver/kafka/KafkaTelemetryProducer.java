@@ -17,6 +17,7 @@ public class KafkaTelemetryProducer {
     private final KafkaTemplate<String, GridNodeTelemetry> kafkaTemplate;
     private final GridNodeRegistry nodeRegistry;
     private final MicrogridOrchestratorService orchestrator;
+    private final KafkaPipelineMetrics pipelineMetrics;
     private final String topic;
     private final boolean enabled;
 
@@ -24,11 +25,13 @@ public class KafkaTelemetryProducer {
             KafkaTemplate<String, GridNodeTelemetry> kafkaTemplate,
             GridNodeRegistry nodeRegistry,
             MicrogridOrchestratorService orchestrator,
+            KafkaPipelineMetrics pipelineMetrics,
             @Value("${gridweaver.kafka.topic:grid-telemetry}") String topic,
             @Value("${gridweaver.kafka.enabled:false}") boolean enabled) {
         this.kafkaTemplate = kafkaTemplate;
         this.nodeRegistry = nodeRegistry;
         this.orchestrator = orchestrator;
+        this.pipelineMetrics = pipelineMetrics;
         this.topic = topic;
         this.enabled = enabled;
     }
@@ -38,6 +41,8 @@ public class KafkaTelemetryProducer {
         if (!enabled) {
             nodeRegistry.record(telemetry);
             orchestrator.processTelemetry(telemetry);
+            pipelineMetrics.recordPublished();
+            pipelineMetrics.recordConsumed();
             return;
         }
 
@@ -46,6 +51,8 @@ public class KafkaTelemetryProducer {
                     if (exception != null) {
                         log.error("Failed to publish telemetry for node {} in zone {}",
                                 telemetry.nodeId(), telemetry.zoneId(), exception);
+                    } else {
+                        pipelineMetrics.recordPublished();
                     }
                 });
     }

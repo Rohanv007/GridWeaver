@@ -13,17 +13,21 @@ public class KafkaTelemetryConsumer {
 
     private final GridNodeRegistry nodeRegistry;
     private final MicrogridOrchestratorService orchestrator;
+    private final KafkaPipelineMetrics pipelineMetrics;
 
     public KafkaTelemetryConsumer(
             GridNodeRegistry nodeRegistry,
-            MicrogridOrchestratorService orchestrator) {
+            MicrogridOrchestratorService orchestrator,
+            KafkaPipelineMetrics pipelineMetrics) {
         this.nodeRegistry = nodeRegistry;
         this.orchestrator = orchestrator;
+        this.pipelineMetrics = pipelineMetrics;
     }
 
     @KafkaListener(topics = "${gridweaver.kafka.topic}", groupId = "gridweaver-state-engine")
     public void consume(GridNodeTelemetry telemetry) {
         nodeRegistry.record(telemetry);
         orchestrator.processTelemetry(telemetry);
+        pipelineMetrics.recordConsumed();
     }
 }

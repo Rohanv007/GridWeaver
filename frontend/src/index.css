@@ -351,6 +351,33 @@ button { font: inherit; }
     backdrop-filter: blur(12px);
   }
 
+  .pipeline-status {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 7px 10px;
+    border: 1px solid rgba(148, 163, 184, .2);
+    border-radius: 9px;
+    background: rgba(17, 24, 39, .7);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .14);
+    backdrop-filter: blur(12px);
+    white-space: nowrap;
+  }
+  .pipeline-status__mode, .pipeline-status__counts, .pipeline-status__counts span {
+    display: inline-flex;
+    align-items: center;
+  }
+  .pipeline-status__mode { gap: 7px; color: #cbd5e1; font-size: 10px; font-weight: 650; }
+  .pipeline-status__mode i { width: 7px; height: 7px; border-radius: 50%; background: #94a3b8; }
+  .pipeline-status__counts { gap: 9px; color: #94a3b8; font-family: var(--mono); font-size: 9px; }
+  .pipeline-status__counts span { gap: 3px; }
+  .pipeline-status__counts b { color: #e2e8f0; font-weight: 600; }
+  .pipeline-status--kafka { border-color: rgba(52, 211, 153, .24); background: rgba(6, 78, 59, .18); }
+  .pipeline-status--kafka .pipeline-status__mode { color: #a5f3fc; }
+  .pipeline-status--kafka .pipeline-status__mode i { background: #34d399; box-shadow: 0 0 9px rgba(52, 211, 153, .65); }
+  .pipeline-status--direct { border-color: rgba(148, 163, 184, .18); background: rgba(51, 65, 85, .18); }
+  .pipeline-status--direct .pipeline-status__mode i { background: #94a3b8; }
+
   .brand__mark {
     border-color: rgba(103, 232, 249, .24);
     background: rgba(17, 24, 39, .85);
@@ -604,6 +631,11 @@ button { font: inherit; }
   }
 
   @media (max-width: 600px) {
+    .topbar { gap: 8px; }
+    .topbar__right { gap: 8px; }
+    .pipeline-status { gap: 7px; padding: 6px 7px; }
+    .pipeline-status__mode { font-size: 8px; }
+    .pipeline-status__counts { gap: 5px; font-size: 8px; }
     .dashboard-bar { gap: 10px; padding: 12px; }
     .kpi-grid { gap: 8px; }
     .kpi-card { padding: 12px; }

@@ -1,6 +1,7 @@
 package com.gridweaver.api;
 
 import com.gridweaver.ingestion.VirtualThreadTelemetryServer;
+import com.gridweaver.kafka.KafkaPipelineMetrics;
 import com.gridweaver.model.GridNodeTelemetry;
 import com.gridweaver.simulator.IoTLoadSimulator;
 import com.gridweaver.statemachine.BatteryState;
@@ -35,6 +36,7 @@ public class SimulationController {
     private final VirtualThreadTelemetryServer telemetryServer;
     private final GridNodeRegistry nodeRegistry;
     private final MicrogridOrchestratorService orchestrator;
+    private final KafkaPipelineMetrics pipelineMetrics;
     private long previousMessageCount;
     private long previousSampleNanos = System.nanoTime();
 
@@ -42,11 +44,13 @@ public class SimulationController {
             IoTLoadSimulator simulator,
             VirtualThreadTelemetryServer telemetryServer,
             GridNodeRegistry nodeRegistry,
-            MicrogridOrchestratorService orchestrator) {
+            MicrogridOrchestratorService orchestrator,
+            KafkaPipelineMetrics pipelineMetrics) {
         this.simulator = simulator;
         this.telemetryServer = telemetryServer;
         this.nodeRegistry = nodeRegistry;
         this.orchestrator = orchestrator;
+        this.pipelineMetrics = pipelineMetrics;
     }
 
     @PostMapping("/simulator/start")
@@ -89,6 +93,11 @@ public class SimulationController {
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(defaultValue = "100") int limit) {
         return orchestrator.getTransitions(zone, state, query, limit);
+    }
+
+    @GetMapping("/kafka/status")
+    public KafkaPipelineMetrics.Snapshot kafkaStatus() {
+        return pipelineMetrics.snapshot();
     }
 
     @GetMapping("/transitions/export")

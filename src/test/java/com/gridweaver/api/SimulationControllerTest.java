@@ -1,6 +1,7 @@
 package com.gridweaver.api;
 
 import com.gridweaver.ingestion.VirtualThreadTelemetryServer;
+import com.gridweaver.kafka.KafkaPipelineMetrics;
 import com.gridweaver.model.GridNodeTelemetry;
 import com.gridweaver.simulator.IoTLoadSimulator;
 import com.gridweaver.statemachine.BatteryState;
@@ -73,6 +74,29 @@ class SimulationControllerTest {
     }
 
     @Test
+    void exposesKafkaPipelineStatusAndConsumerLag() {
+        KafkaPipelineMetrics pipelineMetrics = new KafkaPipelineMetrics(false, "grid-telemetry");
+        pipelineMetrics.recordPublished();
+        pipelineMetrics.recordPublished();
+        pipelineMetrics.recordConsumed();
+        SimulationController controller = new SimulationController(
+                mock(IoTLoadSimulator.class),
+                mock(VirtualThreadTelemetryServer.class),
+                new GridNodeRegistry(),
+                mock(MicrogridOrchestratorService.class),
+                pipelineMetrics);
+
+        KafkaPipelineMetrics.Snapshot status = controller.kafkaStatus();
+
+        assertEquals(KafkaPipelineMetrics.BrokerMode.DIRECT_IN_MEMORY, status.brokerMode());
+        assertEquals("grid-telemetry", status.topic());
+        assertEquals(2, status.messagesPublished());
+        assertEquals(1, status.messagesConsumed());
+        assertEquals(1, status.consumerLag());
+        assertTrue(status.lastPublishTimestamp() != null);
+    }
+
+    @Test
     void exportsFilteredTransitionsAsDownloadableCsv() {
         MicrogridOrchestratorService orchestrator = mock(MicrogridOrchestratorService.class);
         StateTransitionEvent transition = new StateTransitionEvent(
@@ -111,7 +135,8 @@ class SimulationControllerTest {
                 simulator,
                 mock(VirtualThreadTelemetryServer.class),
                 registry,
-                orchestrator);
+                orchestrator,
+                new KafkaPipelineMetrics(false, "grid-telemetry"));
 
         SimulationController.ResetStatus result = controller.resetGrid().getBody();
 
@@ -133,6 +158,7 @@ class SimulationControllerTest {
                 mock(IoTLoadSimulator.class),
                 mock(VirtualThreadTelemetryServer.class),
                 registry,
-                orchestrator);
+                orchestrator,
+                new KafkaPipelineMetrics(false, "grid-telemetry"));
     }
 }

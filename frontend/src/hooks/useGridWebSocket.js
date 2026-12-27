@@ -11,7 +11,12 @@ function gridWebSocketUrl() {
 }
 
 export function useGridWebSocket() {
-  const [snapshot, setSnapshot] = useState({ nodes: [], metrics: null, transitions: [] });
+  const [snapshot, setSnapshot] = useState({
+    nodes: [],
+    metrics: null,
+    transitions: [],
+    kafkaStatus: null,
+  });
   const [connectionStatus, setConnectionStatus] = useState('RECONNECTING');
 
   useEffect(() => {
@@ -46,6 +51,7 @@ export function useGridWebSocket() {
             nodes: nextSnapshot.nodes,
             metrics: nextSnapshot.metrics ?? null,
             transitions: nextSnapshot.transitions,
+            kafkaStatus: nextSnapshot.kafkaStatus ?? null,
           });
         } catch (error) {
           console.error('Unable to read grid WebSocket snapshot', error);

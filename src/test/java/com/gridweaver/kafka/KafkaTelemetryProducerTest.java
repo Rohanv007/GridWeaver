@@ -10,6 +10,7 @@ import org.springframework.kafka.support.SendResult;
 import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -23,15 +24,19 @@ class KafkaTelemetryProducerTest {
         KafkaTemplate<String, GridNodeTelemetry> kafkaTemplate = mock(KafkaTemplate.class);
         GridNodeRegistry registry = mock(GridNodeRegistry.class);
         MicrogridOrchestratorService orchestrator = mock(MicrogridOrchestratorService.class);
+        KafkaPipelineMetrics metrics = new KafkaPipelineMetrics(false, "grid-telemetry");
         GridNodeTelemetry telemetry = telemetry();
         KafkaTelemetryProducer producer =
-                new KafkaTelemetryProducer(kafkaTemplate, registry, orchestrator, "grid-telemetry", false);
+                new KafkaTelemetryProducer(kafkaTemplate, registry, orchestrator, metrics, "grid-telemetry", false);
 
         producer.publish(telemetry);
 
         verify(registry).record(telemetry);
         verify(orchestrator).processTelemetry(telemetry);
         verifyNoInteractions(kafkaTemplate);
+        assertEquals(1, metrics.snapshot().messagesPublished());
+        assertEquals(1, metrics.snapshot().messagesConsumed());
+        assertEquals(0, metrics.snapshot().consumerLag());
     }
 
     @Test
@@ -39,16 +44,18 @@ class KafkaTelemetryProducerTest {
         KafkaTemplate<String, GridNodeTelemetry> kafkaTemplate = mock(KafkaTemplate.class);
         GridNodeRegistry registry = mock(GridNodeRegistry.class);
         MicrogridOrchestratorService orchestrator = mock(MicrogridOrchestratorService.class);
+        KafkaPipelineMetrics metrics = new KafkaPipelineMetrics(true, "grid-telemetry");
         GridNodeTelemetry telemetry = telemetry();
         when(kafkaTemplate.send(eq("grid-telemetry"), eq("zone-7"), eq(telemetry)))
                 .thenReturn(CompletableFuture.<SendResult<String, GridNodeTelemetry>>completedFuture(null));
         KafkaTelemetryProducer producer =
-                new KafkaTelemetryProducer(kafkaTemplate, registry, orchestrator, "grid-telemetry", true);
+                new KafkaTelemetryProducer(kafkaTemplate, registry, orchestrator, metrics, "grid-telemetry", true);
 
         producer.publish(telemetry);
 
         verify(kafkaTemplate).send("grid-telemetry", "zone-7", telemetry);
         verifyNoInteractions(registry, orchestrator);
+        assertEquals(1, metrics.snapshot().messagesPublished());
     }
 
     private GridNodeTelemetry telemetry() {

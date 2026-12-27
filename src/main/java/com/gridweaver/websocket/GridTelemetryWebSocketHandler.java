@@ -2,6 +2,7 @@ package com.gridweaver.websocket;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.gridweaver.kafka.KafkaPipelineMetrics;
 import com.gridweaver.model.GridNodeTelemetry;
 import com.gridweaver.statemachine.BatteryState;
 import com.gridweaver.statemachine.MicrogridOrchestratorService;
@@ -37,14 +38,17 @@ public class GridTelemetryWebSocketHandler extends TextWebSocketHandler {
     private final ObjectMapper objectMapper;
     private final GridNodeRegistry nodeRegistry;
     private final ObjectProvider<MicrogridOrchestratorService> orchestratorProvider;
+    private final KafkaPipelineMetrics pipelineMetrics;
 
     public GridTelemetryWebSocketHandler(
             ObjectMapper objectMapper,
             GridNodeRegistry nodeRegistry,
-            ObjectProvider<MicrogridOrchestratorService> orchestratorProvider) {
+            ObjectProvider<MicrogridOrchestratorService> orchestratorProvider,
+            KafkaPipelineMetrics pipelineMetrics) {
         this.objectMapper = objectMapper;
         this.nodeRegistry = nodeRegistry;
         this.orchestratorProvider = orchestratorProvider;
+        this.pipelineMetrics = pipelineMetrics;
     }
 
     @Override
@@ -114,7 +118,7 @@ public class GridTelemetryWebSocketHandler extends TextWebSocketHandler {
                 jvmMetrics.usedHeapBytes() / (1024.0 * 1024.0),
                 orchestrator.getBatteryStateCounts());
         List<StateTransitionEvent> transitions = orchestrator.getRecentTransitions(TRANSITION_LIMIT);
-        return new GridSnapshot(metrics, transitions, nodes, Instant.now());
+        return new GridSnapshot(metrics, transitions, nodes, Instant.now(), pipelineMetrics.snapshot());
     }
 
     private List<GridNodeTelemetry> selectNodeSlice(List<GridNodeTelemetry> orderedNodes) {
@@ -153,7 +157,8 @@ public class GridTelemetryWebSocketHandler extends TextWebSocketHandler {
             Metrics metrics,
             List<StateTransitionEvent> transitions,
             List<NodeSnapshot> nodes,
-            Instant capturedAt) {
+            Instant capturedAt,
+            KafkaPipelineMetrics.Snapshot kafkaStatus) {
     }
 
     public record Metrics(
