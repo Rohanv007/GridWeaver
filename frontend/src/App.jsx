@@ -45,7 +45,17 @@ export default function App() {
     kafkaStatus,
   } = useGridWebSocket();
   const isDemo = liveNodes.length === 0;
-  const nodes = isDemo ? MOCK_CITY_GRID : liveNodes.map(normalizeNode);
+  const [demoGridReset, setDemoGridReset] = useState(false);
+  const nodes = useMemo(() => {
+    if (!isDemo) return liveNodes.map(normalizeNode);
+    if (!demoGridReset) return MOCK_CITY_GRID;
+    return MOCK_CITY_GRID.map((node) => ({
+      ...node,
+      outputKw: node.nodeType === 'SOLAR_PANEL' ? Math.max(4, Number(node.outputKw)) : node.outputKw,
+      gridLoadPercent: 40,
+      status: 'IDLE',
+    }));
+  }, [demoGridReset, isDemo, liveNodes]);
   const [controlMessage, setControlMessage] = useState('');
   const [isControlling, setIsControlling] = useState(false);
   const [nodeTypeFilter, setNodeTypeFilter] = useState('ALL');
@@ -105,6 +115,27 @@ export default function App() {
     }
   }
 
+  async function resetGrid() {
+    setIsControlling(true);
+    setControlMessage('');
+    try {
+      const response = await fetch('/api/simulator/reset', { method: 'POST' });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.message || `Request failed with HTTP ${response.status}`);
+      if (isDemo) setDemoGridReset(true);
+      setControlMessage(body.message || 'Grid reset command accepted.');
+    } catch (error) {
+      if (isDemo) {
+        setDemoGridReset(true);
+        setControlMessage('Demo grid reset locally; load normalized below 45%. Start the backend for live control.');
+      } else {
+        setControlMessage(error.message);
+      }
+    } finally {
+      setIsControlling(false);
+    }
+  }
+
   return (
     <main className="command-center">
       <header className="topbar">
@@ -116,7 +147,7 @@ export default function App() {
           </div>
         </div>
         <div className="topbar__right">
-          <PipelineStatusBadge status={kafkaStatus} />
+          <PipelineStatusBadge kafkaStatus={metrics?.kafkaStatus || kafkaStatus} />
           <div className="live-indicator">
             <span className={`live-indicator__dot live-indicator__dot--${connectionStatus.toLowerCase()}`} />
             {connectionStatus === 'CONNECTED' ? 'LIVE TELEMETRY' : connectionStatus}
@@ -148,7 +179,7 @@ export default function App() {
             <button className="button--storm" type="button" onClick={() => sendControl('/api/simulator/storm', 'Storm')} disabled={isControlling}>
               <span className="button-icon">⚡</span> Simulate Storm Drop
             </button>
-            <button className="button--reset" type="button" onClick={() => sendControl('/api/simulator/reset', 'Grid reset')} disabled={isControlling}>
+            <button className="button--reset" type="button" onClick={resetGrid} disabled={isControlling}>
               <span className="button-icon">↺</span> Reset Grid
             </button>
             <BenchmarkModal />

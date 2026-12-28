@@ -109,6 +109,26 @@ class MicrogridOrchestratorServiceTest {
     }
 
     @Test
+    void recoversStormDischargeWithLoadNormalizedTransition() {
+        try (AnnotationConfigApplicationContext context =
+                     new AnnotationConfigApplicationContext(BatteryStateMachineConfig.class)) {
+            GridNodeRegistry registry = new GridNodeRegistry();
+            MicrogridOrchestratorService orchestrator = new MicrogridOrchestratorService(
+                    registry, context.getBean(StateMachineFactory.class));
+            GridNodeTelemetry battery = telemetry("battery-reset", 50.0, 85.0);
+            registry.record(battery);
+            orchestrator.processTelemetry(battery);
+
+            registry.record(telemetry("battery-reset", 50.0, 40.0));
+            orchestrator.recoverGrid();
+
+            assertEquals(BatteryState.IDLE, orchestrator.getBatteryState("battery-reset"));
+            assertEquals(GridEvent.LOAD_NORMALIZED,
+                    orchestrator.getRecentTransitions(10).get(0).event());
+        }
+    }
+
+    @Test
     void broadcastsImmediatelyWhenGridOverloadChangesBatteryState() {
         try (AnnotationConfigApplicationContext context =
                      new AnnotationConfigApplicationContext(BatteryStateMachineConfig.class)) {

@@ -2,8 +2,8 @@ function formatCount(value) {
   return Number.isFinite(Number(value)) ? Number(value).toLocaleString() : '—';
 }
 
-export default function PipelineStatusBadge({ status }) {
-  const mode = status?.brokerMode;
+export default function PipelineStatusBadge({ kafkaStatus }) {
+  const mode = kafkaStatus?.brokerMode;
   const modeLabel = mode === 'KAFKA_ENABLED'
     ? 'Kafka Buffered'
     : mode === 'DIRECT_IN_MEMORY' ? 'Direct Memory' : 'Pipeline Connecting';
@@ -14,17 +14,17 @@ export default function PipelineStatusBadge({ status }) {
   return (
     <div
       className={`pipeline-status pipeline-status--${tone}`}
-      aria-label={`Pipeline ${modeLabel}; ${formatCount(status?.messagesPublished)} published, ${formatCount(status?.messagesConsumed)} consumed, ${formatCount(status?.consumerLag)} consumer lag`}
-      title={status?.topic ? `Kafka topic: ${status.topic}` : 'Waiting for pipeline telemetry'}
+      aria-label={`Pipeline ${modeLabel}; ${formatCount(kafkaStatus?.messagesPublished)} published, ${formatCount(kafkaStatus?.messagesConsumed)} consumed, ${formatCount(kafkaStatus?.consumerLag)} consumer lag`}
+      title={kafkaStatus?.topic ? `Kafka topic: ${kafkaStatus.topic}` : 'Waiting for pipeline telemetry'}
     >
       <span className="pipeline-status__mode">
         <i aria-hidden="true" />
         {modeLabel}
       </span>
       <span className="pipeline-status__counts">
-        <span><b>{formatCount(status?.messagesPublished)}</b> pub</span>
-        <span><b>{formatCount(status?.messagesConsumed)}</b> con</span>
-        <span><b>{formatCount(status?.consumerLag)}</b> lag</span>
+        <span><b>{formatCount(kafkaStatus?.messagesPublished)}</b> pub</span>
+        <span><b>{formatCount(kafkaStatus?.messagesConsumed)}</b> con</span>
+        <span><b>{formatCount(kafkaStatus?.consumerLag)}</b> lag</span>
       </span>
     </div>
   );

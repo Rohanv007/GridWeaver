@@ -144,6 +144,24 @@ public class MicrogridOrchestratorService {
         }
     }
 
+    public void recoverGrid() {
+        synchronized (gridConditionLock) {
+            nodeRegistry.getLatestTelemetry().values().stream()
+                    .filter(this::isHomeBattery)
+                    .forEach(battery -> {
+                        StateMachine<BatteryState, GridEvent> machine = stateMachines.get(battery.nodeId());
+                        if (machine == null) {
+                            return;
+                        }
+                        GridEvent recoveryEvent = machine.getState().getId() == BatteryState.FAULT
+                                ? GridEvent.FAULT_RECOVERED
+                                : GridEvent.LOAD_NORMALIZED;
+                        sendEvent(battery, recoveryEvent);
+                    });
+            gridCondition = conditionFor(nodeRegistry.getAverageGridLoadPercent());
+        }
+    }
+
     public BatteryState getBatteryState(String nodeId) {
         return stateOf(nodeId);
     }

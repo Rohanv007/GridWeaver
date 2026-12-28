@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -73,9 +74,25 @@ public class SimulationController {
     @PostMapping("/simulator/reset")
     public ResponseEntity<ResetStatus> resetGrid() {
         simulator.reset();
-        nodeRegistry.clear();
-        orchestrator.reset();
-        return ResponseEntity.ok(new ResetStatus(true, "Grid reset. Start a simulation to resume live telemetry."));
+        List<GridNodeTelemetry> currentNodes = new ArrayList<>(nodeRegistry.getLatestTelemetry().values());
+        for (GridNodeTelemetry telemetry : currentNodes) {
+            double outputKw = telemetry.nodeType() == GridNodeTelemetry.NodeType.SOLAR_PANEL
+                    ? Math.max(4.0, telemetry.outputKw())
+                    : telemetry.outputKw();
+            nodeRegistry.record(new GridNodeTelemetry(
+                    telemetry.nodeId(),
+                    telemetry.nodeType(),
+                    telemetry.zoneId(),
+                    telemetry.latitude(),
+                    telemetry.longitude(),
+                    outputKw,
+                    telemetry.batterySoC(),
+                    40.0,
+                    Instant.now()));
+        }
+        orchestrator.recoverGrid();
+        return ResponseEntity.ok(new ResetStatus(
+                true, "Grid load normalized to 40%. Start a simulation to resume live telemetry."));
     }
 
     @GetMapping("/nodes")

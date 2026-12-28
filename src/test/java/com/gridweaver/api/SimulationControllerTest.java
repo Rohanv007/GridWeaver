@@ -117,7 +117,7 @@ class SimulationControllerTest {
     }
 
     @Test
-    void resetStopsSimulationAndClearsGridState() {
+    void resetStopsSimulationAndNormalizesGridTelemetry() {
         GridNodeRegistry registry = new GridNodeRegistry();
         registry.record(new GridNodeTelemetry(
                 "battery-live-01",
@@ -128,6 +128,16 @@ class SimulationControllerTest {
                 1.0,
                 50.0,
                 70.0,
+                Instant.now()));
+        registry.record(new GridNodeTelemetry(
+                "solar-live-01",
+                GridNodeTelemetry.NodeType.SOLAR_PANEL,
+                "Zone-Central",
+                37.77,
+                -122.42,
+                0.2,
+                0.0,
+                90.0,
                 Instant.now()));
         IoTLoadSimulator simulator = mock(IoTLoadSimulator.class);
         MicrogridOrchestratorService orchestrator = mock(MicrogridOrchestratorService.class);
@@ -141,10 +151,13 @@ class SimulationControllerTest {
         SimulationController.ResetStatus result = controller.resetGrid().getBody();
 
         assertTrue(result.reset());
-        assertEquals(0, registry.getRegisteredNodeCount());
-        assertEquals(0.0, registry.getAverageGridLoadPercent());
+        assertEquals(2, registry.getRegisteredNodeCount());
+        assertEquals(40.0, registry.getAverageGridLoadPercent());
+        assertEquals(4.0, registry.getLatestTelemetry().get("solar-live-01").outputKw());
+        assertTrue(registry.getLatestTelemetry().values().stream()
+                .allMatch(telemetry -> telemetry.gridLoadPercent() < 45.0));
         verify(simulator).reset();
-        verify(orchestrator).reset();
+        verify(orchestrator).recoverGrid();
     }
 
     private SimulationController controller(GridNodeRegistry registry) {
