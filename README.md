@@ -40,6 +40,14 @@ The script opens separate PowerShell windows for the backend and frontend, insta
 mvn spring-boot:run
 ```
 
+For a 10,000-node simulation, the heap-tuned launch command is:
+
+```powershell
+mvn spring-boot:run "-Dspring-boot.run.jvmArguments=-Xms256m -Xmx1024m -XX:+UseG1GC"
+```
+
+The larger heap helps absorb the virtual-thread `StackChunk` and per-node Spring State Machine overhead. Note that this checkout currently targets Java 25 in `pom.xml`; use JDK 25 for this command unless the project target is changed to Java 21.
+
 ### Run the frontend
 
 ```powershell

@@ -90,9 +90,11 @@ export default function GridMap({ nodes, onSelectNode, heatmapMode, stormActive 
       scrollWheelZoom
     >
       <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
-        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        className="dark-map-tiles"
       />
+
       {Object.entries(zoneStyles).map(([zoneId, zone]) => (
         <Circle
           key={zoneId}
